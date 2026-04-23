@@ -1,0 +1,85 @@
+package com.ctms.domain.user.controller;
+
+import com.ctms.common.ApiResponse;
+import com.ctms.domain.user.entity.Role;
+import com.ctms.domain.user.entity.User;
+import com.ctms.domain.user.service.UserService;
+import com.ctms.infrastructure.security.UserPrincipal;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api")
+@RequiredArgsConstructor
+public class UserController {
+
+    private final UserService userService;
+
+    @PostMapping("/admin/users")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<UserResponse> createUser(@Valid @RequestBody CreateUserRequest request) {
+        User user = userService.createUser(request.email(), request.password(), request.name(), request.role());
+        return ApiResponse.ok(UserResponse.from(user));
+    }
+
+    @PutMapping("/admin/users/{userId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<UserResponse> updateUser(@PathVariable Long userId,
+                                                @Valid @RequestBody UpdateUserRequest request) {
+        User user = userService.updateUser(userId, request.name(), request.role());
+        return ApiResponse.ok(UserResponse.from(user));
+    }
+
+    @PostMapping("/admin/users/{userId}/deactivate")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<Void> deactivate(@PathVariable Long userId) {
+        userService.deactivate(userId);
+        return ApiResponse.ok();
+    }
+
+    @PostMapping("/admin/users/{userId}/activate")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<Void> activate(@PathVariable Long userId) {
+        userService.activate(userId);
+        return ApiResponse.ok();
+    }
+
+    @GetMapping("/admin/users")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<List<UserResponse>> getUsersByRole(@RequestParam(required = false) Role role) {
+        List<User> users = role != null ? userService.getUsersByRole(role) : List.of();
+        return ApiResponse.ok(users.stream().map(UserResponse::from).toList());
+    }
+
+    @PostMapping(value = "/users/me/signature", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('PM')")
+    public ApiResponse<Void> uploadSignature(@AuthenticationPrincipal UserPrincipal principal,
+                                             @RequestParam MultipartFile file) {
+        userService.uploadSignature(principal.getId(), file);
+        return ApiResponse.ok();
+    }
+
+    public record CreateUserRequest(
+            @Email @NotBlank String email,
+            @NotBlank String password,
+            @NotBlank String name,
+            @NotNull Role role) {}
+
+    public record UpdateUserRequest(@NotBlank String name, @NotNull Role role) {}
+
+    public record UserResponse(Long id, String email, String name, Role role, boolean isActive) {
+        static UserResponse from(User u) {
+            return new UserResponse(u.getId(), u.getEmail(), u.getName(), u.getRole(), u.isActive());
+        }
+    }
+}

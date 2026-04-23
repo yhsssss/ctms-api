@@ -1,0 +1,124 @@
+package com.ctms.domain.report.entity;
+
+import com.ctms.common.BaseEntity;
+import com.ctms.common.exception.BusinessException;
+import com.ctms.common.exception.ErrorCode;
+import com.ctms.domain.site.entity.Site;
+import com.ctms.domain.study.entity.Study;
+import com.ctms.domain.user.entity.User;
+import jakarta.persistence.*;
+import lombok.*;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "report",
+        uniqueConstraints = @UniqueConstraint(name = "uk_report_version",
+                columnNames = {"site_id", "report_type", "version_no"}))
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Builder
+@AllArgsConstructor
+public class Report extends BaseEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "study_id", nullable = false)
+    private Study study;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "site_id", nullable = false)
+    private Site site;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cra_id", nullable = false)
+    private User cra;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "co_monitor_id")
+    private User coMonitor;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "approved_by")
+    private User approvedBy;
+
+    @Column(name = "report_type", nullable = false, length = 10)
+    private String reportType;
+
+    @Builder.Default
+    @Column(name = "version_no", nullable = false)
+    private Integer versionNo = 1;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "visit_type", nullable = false, length = 20)
+    private VisitType visitType;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private ReportStatus status = ReportStatus.DRAFT;
+
+    @Column(name = "visit_date")
+    private LocalDate visitDate;
+
+    @Column(columnDefinition = "TEXT")
+    private String purpose;
+
+    @Column(name = "next_visit_date")
+    private LocalDate nextVisitDate;
+
+    @Column(name = "submitted_at", columnDefinition = "DATETIME(6)")
+    private LocalDateTime submittedAt;
+
+    @Column(name = "approved_at", columnDefinition = "DATETIME(6)")
+    private LocalDateTime approvedAt;
+
+    public void submit() {
+        requireStatus(ReportStatus.DRAFT);
+        this.status = ReportStatus.SUBMITTED;
+        this.submittedAt = LocalDateTime.now();
+    }
+
+    public void startReview() {
+        requireStatus(ReportStatus.SUBMITTED);
+        this.status = ReportStatus.IN_REVIEW;
+    }
+
+    public void approve(User pm) {
+        requireStatus(ReportStatus.IN_REVIEW);
+        this.status = ReportStatus.APPROVED;
+        this.approvedBy = pm;
+        this.approvedAt = LocalDateTime.now();
+    }
+
+    public void requestRevision() {
+        requireStatus(ReportStatus.IN_REVIEW);
+        this.status = ReportStatus.REVISION_REQUESTED;
+    }
+
+    public void resubmit() {
+        requireStatus(ReportStatus.REVISION_REQUESTED);
+        this.status = ReportStatus.SUBMITTED;
+        this.submittedAt = LocalDateTime.now();
+    }
+
+    public void updateDraft(LocalDate visitDate, VisitType visitType, String purpose,
+                            LocalDate nextVisitDate, User coMonitor) {
+        requireStatus(ReportStatus.DRAFT);
+        this.visitDate = visitDate;
+        this.visitType = visitType;
+        this.purpose = purpose;
+        this.nextVisitDate = nextVisitDate;
+        this.coMonitor = coMonitor;
+    }
+
+    private void requireStatus(ReportStatus expected) {
+        if (this.status != expected) {
+            throw new BusinessException(ErrorCode.REPORT_STATUS_INVALID);
+        }
+    }
+}

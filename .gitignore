@@ -1,0 +1,9 @@
+.gradle/
+build/
+.env
+*.class
+*.jar
+!gradle-wrapper.jar
+.idea/
+*.iml
+uploads/

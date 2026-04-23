@@ -1,0 +1,198 @@
+SET NAMES utf8mb4;
+SET FOREIGN_KEY_CHECKS = 0;
+
+CREATE TABLE `user` (
+    `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
+    `name`             VARCHAR(100)    NOT NULL                      COMMENT '사용자명',
+    `email`            VARCHAR(255)    NOT NULL                      COMMENT '이메일 (로그인 ID)',
+    `password_hash`    VARCHAR(255)    NOT NULL                      COMMENT '비밀번호 해시',
+    `role`             VARCHAR(10)     NOT NULL                      COMMENT 'ADMIN / PM / CRA',
+    `sig_image_path`   VARCHAR(500)    NULL                          COMMENT 'PM 서명 이미지 경로',
+    `is_active`        TINYINT(1)      NOT NULL DEFAULT 1            COMMENT '활성 여부',
+    `create_dttm`      DATETIME(6)     NOT NULL                      COMMENT '생성일시',
+    `update_dttm`      DATETIME(6)     NULL                          COMMENT '수정일시',
+    `create_user_id`   BIGINT          NULL                          COMMENT '생성자 ID',
+    `update_user_id`   BIGINT          NULL                          COMMENT '수정자 ID',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_user_email` (`email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='사용자';
+
+CREATE TABLE `study` (
+    `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
+    `protocol_no`      VARCHAR(100)    NOT NULL                      COMMENT '프로토콜 번호',
+    `title`            VARCHAR(500)    NOT NULL                      COMMENT '스터디명',
+    `sponsor`          VARCHAR(200)    NOT NULL                      COMMENT '스폰서',
+    `project_cd`       VARCHAR(100)    NULL                          COMMENT '내부 프로젝트 코드',
+    `drug`             VARCHAR(200)    NULL                          COMMENT '약물명 또는 코드',
+    `indication`       VARCHAR(500)    NULL                          COMMENT '적응증',
+    `study_population` VARCHAR(50)     NULL                          COMMENT 'healthy / non-healthy',
+    `status`           VARCHAR(20)     NOT NULL DEFAULT 'active'     COMMENT 'active / closed',
+    `create_dttm`      DATETIME(6)     NOT NULL,
+    `update_dttm`      DATETIME(6)     NULL,
+    `create_user_id`   BIGINT          NULL,
+    `update_user_id`   BIGINT          NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_study_protocol_no` (`protocol_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='스터디';
+
+CREATE TABLE `study_cra_assignment` (
+    `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
+    `study_id`         BIGINT          NOT NULL                      COMMENT '스터디 FK',
+    `cra_id`           BIGINT          NOT NULL                      COMMENT 'CRA FK',
+    `assigned_by`      BIGINT          NOT NULL                      COMMENT '배정한 PM FK',
+    `create_dttm`      DATETIME(6)     NOT NULL,
+    `create_user_id`   BIGINT          NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_sca_study_cra` (`study_id`, `cra_id`),
+    CONSTRAINT `fk_sca_study`    FOREIGN KEY (`study_id`)    REFERENCES `study` (`id`),
+    CONSTRAINT `fk_sca_cra`      FOREIGN KEY (`cra_id`)      REFERENCES `user`  (`id`),
+    CONSTRAINT `fk_sca_assigned` FOREIGN KEY (`assigned_by`) REFERENCES `user`  (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='스터디-CRA 배정';
+
+CREATE TABLE `site` (
+    `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
+    `study_id`         BIGINT          NOT NULL                      COMMENT '스터디 FK',
+    `site_cd`          VARCHAR(100)    NOT NULL                      COMMENT '기관 코드',
+    `site_name`        VARCHAR(300)    NOT NULL                      COMMENT '기관명',
+    `site_address`     VARCHAR(500)    NULL                          COMMENT '기관 주소',
+    `pi_name`          VARCHAR(100)    NULL                          COMMENT 'PI 이름',
+    `assigned_cra`     BIGINT          NULL                          COMMENT '담당 CRA FK',
+    `status`           VARCHAR(20)     NOT NULL DEFAULT 'active'     COMMENT 'active / closed',
+    `create_dttm`      DATETIME(6)     NOT NULL,
+    `update_dttm`      DATETIME(6)     NULL,
+    `create_user_id`   BIGINT          NULL,
+    `update_user_id`   BIGINT          NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_site_study_cd` (`study_id`, `site_cd`),
+    CONSTRAINT `fk_site_study`        FOREIGN KEY (`study_id`)    REFERENCES `study` (`id`),
+    CONSTRAINT `fk_site_assigned_cra` FOREIGN KEY (`assigned_cra`) REFERENCES `user` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='임상기관';
+
+CREATE TABLE `report_template` (
+    `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
+    `study_id`         BIGINT          NOT NULL                      COMMENT '스터디 FK',
+    `report_type`      VARCHAR(10)     NOT NULL                      COMMENT 'PSV / SIV / IMV / COV',
+    `create_dttm`      DATETIME(6)     NOT NULL,
+    `update_dttm`      DATETIME(6)     NULL,
+    `create_user_id`   BIGINT          NULL,
+    `update_user_id`   BIGINT          NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_template_study_type` (`study_id`, `report_type`),
+    CONSTRAINT `fk_rt_study` FOREIGN KEY (`study_id`) REFERENCES `study` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트 템플릿';
+
+CREATE TABLE `template_section` (
+    `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
+    `template_id`      BIGINT          NOT NULL                      COMMENT '템플릿 FK',
+    `section_title`    VARCHAR(300)    NOT NULL                      COMMENT '섹션 타이틀',
+    `order_index`      INT             NOT NULL DEFAULT 0            COMMENT '섹션 순서',
+    `create_dttm`      DATETIME(6)     NOT NULL,
+    `update_dttm`      DATETIME(6)     NULL,
+    `create_user_id`   BIGINT          NULL,
+    `update_user_id`   BIGINT          NULL,
+    PRIMARY KEY (`id`),
+    CONSTRAINT `fk_ts_template` FOREIGN KEY (`template_id`) REFERENCES `report_template` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='템플릿 섹션';
+
+CREATE TABLE `template_question` (
+    `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
+    `template_id`      BIGINT          NOT NULL                      COMMENT '템플릿 FK',
+    `section_id`       BIGINT          NULL                          COMMENT '섹션 FK (nullable)',
+    `question_text`    TEXT            NOT NULL                      COMMENT '질문 내용',
+    `question_type`    VARCHAR(20)     NOT NULL                      COMMENT 'text / dropdown / checkbox / date',
+    `options`          JSON            NULL                          COMMENT '선택지 목록',
+    `order_index`      INT             NOT NULL DEFAULT 0            COMMENT '전체 순서',
+    `is_required`      TINYINT(1)      NOT NULL DEFAULT 0            COMMENT '필수 여부',
+    `is_deleted`       TINYINT(1)      NOT NULL DEFAULT 0            COMMENT 'soft delete',
+    `create_dttm`      DATETIME(6)     NOT NULL,
+    `update_dttm`      DATETIME(6)     NULL,
+    `create_user_id`   BIGINT          NULL,
+    `update_user_id`   BIGINT          NULL,
+    PRIMARY KEY (`id`),
+    CONSTRAINT `fk_tq_template` FOREIGN KEY (`template_id`) REFERENCES `report_template`  (`id`),
+    CONSTRAINT `fk_tq_section`  FOREIGN KEY (`section_id`)  REFERENCES `template_section` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='템플릿 질문';
+
+CREATE TABLE `report` (
+    `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
+    `study_id`         BIGINT          NOT NULL                      COMMENT '스터디 FK',
+    `site_id`          BIGINT          NOT NULL                      COMMENT '기관 FK',
+    `cra_id`           BIGINT          NOT NULL                      COMMENT '작성 CRA FK',
+    `co_monitor_id`    BIGINT          NULL                          COMMENT '공동 모니터 FK',
+    `report_type`      VARCHAR(10)     NOT NULL                      COMMENT 'PSV / SIV / IMV / COV',
+    `version_no`       INT             NOT NULL DEFAULT 1            COMMENT '버전 번호',
+    `visit_type`       VARCHAR(20)     NOT NULL                      COMMENT 'on-site / remote',
+    `status`           VARCHAR(30)     NOT NULL DEFAULT 'draft',
+    `visit_date`       DATE            NULL,
+    `purpose`          TEXT            NULL                          COMMENT '방문 목적',
+    `next_visit_date`  DATE            NULL                          COMMENT '다음 방문 예정일',
+    `approved_by`      BIGINT          NULL                          COMMENT '승인 PM FK',
+    `submitted_at`     DATETIME(6)     NULL,
+    `approved_at`      DATETIME(6)     NULL,
+    `create_dttm`      DATETIME(6)     NOT NULL,
+    `update_dttm`      DATETIME(6)     NULL,
+    `create_user_id`   BIGINT          NULL,
+    `update_user_id`   BIGINT          NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_report_version` (`site_id`, `report_type`, `version_no`),
+    CONSTRAINT `fk_report_study`      FOREIGN KEY (`study_id`)      REFERENCES `study` (`id`),
+    CONSTRAINT `fk_report_site`       FOREIGN KEY (`site_id`)       REFERENCES `site`  (`id`),
+    CONSTRAINT `fk_report_cra`        FOREIGN KEY (`cra_id`)        REFERENCES `user`  (`id`),
+    CONSTRAINT `fk_report_co_monitor` FOREIGN KEY (`co_monitor_id`) REFERENCES `user`  (`id`),
+    CONSTRAINT `fk_report_approved`   FOREIGN KEY (`approved_by`)   REFERENCES `user`  (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트';
+
+CREATE TABLE `report_answer` (
+    `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
+    `report_id`        BIGINT          NOT NULL,
+    `question_id`      BIGINT          NOT NULL,
+    `answer`           TEXT            NULL,
+    `create_dttm`      DATETIME(6)     NOT NULL,
+    `update_dttm`      DATETIME(6)     NULL,
+    `create_user_id`   BIGINT          NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_answer_report_question` (`report_id`, `question_id`),
+    CONSTRAINT `fk_ra_report`   FOREIGN KEY (`report_id`)   REFERENCES `report`            (`id`),
+    CONSTRAINT `fk_ra_question` FOREIGN KEY (`question_id`) REFERENCES `template_question` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트 답변';
+
+CREATE TABLE `report_attachment` (
+    `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
+    `report_id`        BIGINT          NOT NULL,
+    `file_name`        VARCHAR(500)    NOT NULL,
+    `file_path`        VARCHAR(1000)   NOT NULL,
+    `file_type`        VARCHAR(100)    NULL,
+    `uploaded_by`      BIGINT          NOT NULL,
+    `create_dttm`      DATETIME(6)     NOT NULL,
+    `create_user_id`   BIGINT          NULL,
+    PRIMARY KEY (`id`),
+    CONSTRAINT `fk_att_report`    FOREIGN KEY (`report_id`)   REFERENCES `report` (`id`),
+    CONSTRAINT `fk_att_uploader`  FOREIGN KEY (`uploaded_by`) REFERENCES `user`   (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트 첨부파일';
+
+CREATE TABLE `report_review_log` (
+    `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
+    `report_id`        BIGINT          NOT NULL,
+    `pm_id`            BIGINT          NOT NULL,
+    `action`           VARCHAR(30)     NOT NULL,
+    `comment_text`     TEXT            NULL,
+    `create_dttm`      DATETIME(6)     NOT NULL,
+    `create_user_id`   BIGINT          NULL,
+    PRIMARY KEY (`id`),
+    CONSTRAINT `fk_rrl_report` FOREIGN KEY (`report_id`) REFERENCES `report` (`id`),
+    CONSTRAINT `fk_rrl_pm`     FOREIGN KEY (`pm_id`)     REFERENCES `user`   (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트 리뷰 로그';
+
+CREATE TABLE `report_attendee` (
+    `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
+    `report_id`        BIGINT          NOT NULL,
+    `organization`     VARCHAR(300)    NULL,
+    `name`             VARCHAR(100)    NOT NULL,
+    `title`            VARCHAR(100)    NULL,
+    `create_dttm`      DATETIME(6)     NOT NULL,
+    `create_user_id`   BIGINT          NULL,
+    PRIMARY KEY (`id`),
+    CONSTRAINT `fk_attendee_report` FOREIGN KEY (`report_id`) REFERENCES `report` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트 참석자';
+
+SET FOREIGN_KEY_CHECKS = 1;

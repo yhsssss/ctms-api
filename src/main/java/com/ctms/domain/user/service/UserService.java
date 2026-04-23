@@ -1,0 +1,74 @@
+package com.ctms.domain.user.service;
+
+import com.ctms.common.exception.BusinessException;
+import com.ctms.common.exception.ErrorCode;
+import com.ctms.domain.user.entity.Role;
+import com.ctms.domain.user.entity.User;
+import com.ctms.domain.user.repository.UserRepository;
+import com.ctms.infrastructure.storage.StorageService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class UserService {
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final StorageService storageService;
+
+    @Transactional
+    public User createUser(String email, String rawPassword, String name, Role role) {
+        if (userRepository.existsByEmail(email)) {
+            throw new BusinessException(ErrorCode.EMAIL_ALREADY_EXISTS);
+        }
+        User user = User.builder()
+                .email(email)
+                .password(passwordEncoder.encode(rawPassword))
+                .name(name)
+                .role(role)
+                .isActive(true)
+                .build();
+        return userRepository.save(user);
+    }
+
+    @Transactional
+    public User updateUser(Long userId, String name, Role role) {
+        User user = getById(userId);
+        user.updateProfile(name, role);
+        return user;
+    }
+
+    @Transactional
+    public void deactivate(Long userId) {
+        getById(userId).deactivate();
+    }
+
+    @Transactional
+    public void activate(Long userId) {
+        getById(userId).activate();
+    }
+
+    @Transactional
+    public void uploadSignature(Long userId, MultipartFile file) {
+        User user = getById(userId);
+        String path = storageService.store(file, "signatures/" + userId);
+        user.updateSigImagePath(path);
+    }
+
+    @Transactional(readOnly = true)
+    public List<User> getUsersByRole(Role role) {
+        return userRepository.findByRole(role);
+    }
+
+    @Transactional(readOnly = true)
+    public User getById(Long userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+    }
+}

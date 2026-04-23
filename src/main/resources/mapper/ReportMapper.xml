@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.ctms.domain.report.repository.ReportMapper">
+
+    <select id="findReportsByCondition" resultType="com.ctms.domain.report.dto.ReportSummaryDto">
+        SELECT
+            r.id,
+            s.name        AS studyName,
+            si.site_name  AS siteName,
+            r.report_type AS reportType,
+            r.version_no  AS versionNo,
+            r.visit_date  AS visitDate,
+            r.visit_type  AS visitType,
+            r.status,
+            u.name        AS craName,
+            r.create_dttm AS createDttm
+        FROM REPORT r
+        JOIN STUDY s  ON s.id = r.study_id
+        JOIN SITE si  ON si.id = r.site_id
+        JOIN USER u   ON u.id = r.cra_id
+        <where>
+            <if test="studyId != null">
+                AND r.study_id = #{studyId}
+            </if>
+            <if test="siteId != null">
+                AND r.site_id = #{siteId}
+            </if>
+            <if test="reportType != null and reportType != ''">
+                AND r.report_type = #{reportType}
+            </if>
+            <if test="status != null and status != ''">
+                AND r.status = #{status}
+            </if>
+            <if test="craId != null">
+                AND r.cra_id = #{craId}
+            </if>
+        </where>
+        ORDER BY r.create_dttm DESC
+    </select>
+
+</mapper>
