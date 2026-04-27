@@ -18,6 +18,8 @@ public enum ErrorCode {
 
     // Study
     STUDY_NOT_FOUND(HttpStatus.NOT_FOUND, "스터디를 찾을 수 없습니다"),
+    STUDY_PROTOCOL_NO_DUPLICATE(HttpStatus.CONFLICT, "이미 사용 중인 Protocol No.입니다"),
+    STUDY_PROJECT_CD_DUPLICATE(HttpStatus.CONFLICT, "이미 사용 중인 Project Code입니다"),
     CRA_ALREADY_ASSIGNED(HttpStatus.CONFLICT, "이미 배정된 CRA입니다"),
 
     // Site

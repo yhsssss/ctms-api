@@ -61,6 +61,12 @@ public class UserController {
         return ApiResponse.ok(users.stream().map(UserResponse::from).toList());
     }
 
+    @GetMapping("/users/me")
+    public ApiResponse<UserResponse> getMe(@AuthenticationPrincipal UserPrincipal principal) {
+        User user = userService.getById(principal.getId());
+        return ApiResponse.ok(UserResponse.from(user));
+    }
+
     @PostMapping(value = "/users/me/signature", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('PM')")
     public ApiResponse<Void> uploadSignature(@AuthenticationPrincipal UserPrincipal principal,
