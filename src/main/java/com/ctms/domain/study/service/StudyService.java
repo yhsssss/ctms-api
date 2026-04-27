@@ -12,6 +12,7 @@ import com.ctms.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.util.List;
 
@@ -25,19 +26,44 @@ public class StudyService {
 
     @Transactional
     public Study createStudy(String protocolNo, String title, String sponsor, String projectCd,
-                             String drug, String indication, String studyPopulation) {
-        Study study = Study.builder()
+                             String drug, String indication, String studyPopulation, String comments) {
+        if (studyRepository.existsByProtocolNo(protocolNo)) {
+            throw new BusinessException(ErrorCode.STUDY_PROTOCOL_NO_DUPLICATE);
+        }
+        if (StringUtils.hasText(projectCd) && studyRepository.existsByProjectCd(projectCd)) {
+            throw new BusinessException(ErrorCode.STUDY_PROJECT_CD_DUPLICATE);
+        }
+        return studyRepository.save(Study.builder()
                 .protocolNo(protocolNo).title(title).sponsor(sponsor).projectCd(projectCd)
                 .drug(drug).indication(indication).studyPopulation(studyPopulation)
-                .build();
-        return studyRepository.save(study);
+                .comments(comments).build());
     }
 
     @Transactional
     public Study updateStudy(Long studyId, String protocolNo, String title, String sponsor,
-                             String projectCd, String drug, String indication, String studyPopulation) {
+                             String projectCd, String drug, String indication,
+                             String studyPopulation, String comments) {
         Study study = getById(studyId);
-        study.update(protocolNo, title, sponsor, projectCd, drug, indication, studyPopulation);
+
+        if (studyRepository.existsByProtocolNoAndIdNot(protocolNo, studyId)) {
+            throw new BusinessException(ErrorCode.STUDY_PROTOCOL_NO_DUPLICATE);
+        }
+        if (StringUtils.hasText(projectCd) && studyRepository.existsByProjectCdAndIdNot(projectCd, studyId)) {
+            throw new BusinessException(ErrorCode.STUDY_PROJECT_CD_DUPLICATE);
+        }
+
+        study.update(protocolNo, title, sponsor, projectCd, drug, indication, studyPopulation, comments);
+        return study;
+    }
+
+    @Transactional
+    public Study toggleStatus(Long studyId) {
+        Study study = getById(studyId);
+        if ("active".equals(study.getStatus())) {
+            study.close();
+        } else {
+            study.activate();
+        }
         return study;
     }
 
@@ -58,6 +84,13 @@ public class StudyService {
     @Transactional
     public void removeCra(Long studyId, Long craId) {
         assignmentRepository.deleteByStudyIdAndCraId(studyId, craId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<User> getAssignedCras(Long studyId) {
+        return assignmentRepository.findByStudyId(studyId).stream()
+                .map(StudyCraAssignment::getCra)
+                .toList();
     }
 
     @Transactional(readOnly = true)

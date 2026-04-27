@@ -25,7 +25,7 @@ public class Study extends BaseEntity {
     @Column(nullable = false, length = 200)
     private String sponsor;
 
-    @Column(name = "project_cd", length = 100)
+    @Column(name = "project_cd", unique = true, length = 100)
     private String projectCd;
 
     @Column(length = 200)
@@ -37,12 +37,15 @@ public class Study extends BaseEntity {
     @Column(name = "study_population", length = 50)
     private String studyPopulation;
 
+    @Column(columnDefinition = "TEXT")
+    private String comments;
+
     @Builder.Default
     @Column(nullable = false, length = 20)
     private String status = "active";
 
     public void update(String protocolNo, String title, String sponsor, String projectCd,
-                       String drug, String indication, String studyPopulation) {
+                       String drug, String indication, String studyPopulation, String comments) {
         this.protocolNo = protocolNo;
         this.title = title;
         this.sponsor = sponsor;
@@ -50,7 +53,9 @@ public class Study extends BaseEntity {
         this.drug = drug;
         this.indication = indication;
         this.studyPopulation = studyPopulation;
+        this.comments = comments;
     }
 
-    public void close() { this.status = "closed"; }
+    public void activate() { this.status = "active"; }
+    public void close()    { this.status = "closed"; }
 }
