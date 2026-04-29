@@ -32,7 +32,7 @@ public class SiteController {
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<SiteResponse> create(@Valid @RequestBody SiteRequest request) {
         Site site = siteService.createSite(request.siteCd(), request.siteName(),
-                request.siteAddress(), request.piName(), request.assignedCraId());
+                request.siteAddress(), request.piName());
         return ApiResponse.ok(SiteResponse.from(site));
     }
 
@@ -41,18 +41,18 @@ public class SiteController {
     public ApiResponse<SiteResponse> update(@PathVariable Long siteId,
                                             @Valid @RequestBody SiteRequest request) {
         Site site = siteService.updateSite(siteId, request.siteName(),
-                request.siteAddress(), request.piName(), request.assignedCraId());
+                request.siteAddress(), request.piName());
         return ApiResponse.ok(SiteResponse.from(site));
     }
 
     public record SiteRequest(@NotBlank String siteCd, @NotBlank String siteName,
-                              String siteAddress, String piName, Long assignedCraId) {}
+                              String siteAddress, String piName) {}
 
     public record SiteResponse(Long id, String siteCd, String siteName,
-                               String siteAddress, String piName) {
+                               String siteAddress, String piName, String status) {
         static SiteResponse from(Site s) {
             return new SiteResponse(s.getId(), s.getSiteCd(), s.getSiteName(),
-                    s.getSiteAddress(), s.getPiName());
+                    s.getSiteAddress(), s.getPiName(), s.getStatus());
         }
     }
 }

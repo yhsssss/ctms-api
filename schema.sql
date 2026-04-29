@@ -35,37 +35,44 @@ CREATE TABLE `study` (
     UNIQUE KEY `uk_study_protocol_no` (`protocol_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='스터디';
 
-CREATE TABLE `study_cra_assignment` (
+CREATE TABLE `study_member` (
     `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
     `study_id`         BIGINT          NOT NULL                      COMMENT '스터디 FK',
-    `cra_id`           BIGINT          NOT NULL                      COMMENT 'CRA FK',
-    `assigned_by`      BIGINT          NOT NULL                      COMMENT '배정한 PM FK',
+    `user_id`          BIGINT          NOT NULL                      COMMENT '멤버 FK',
+    `role`             VARCHAR(20)     NOT NULL                      COMMENT 'PM / CRA',
     `create_dttm`      DATETIME(6)     NOT NULL,
     `create_user_id`   BIGINT          NULL,
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_sca_study_cra` (`study_id`, `cra_id`),
-    CONSTRAINT `fk_sca_study`    FOREIGN KEY (`study_id`)    REFERENCES `study` (`id`),
-    CONSTRAINT `fk_sca_cra`      FOREIGN KEY (`cra_id`)      REFERENCES `user`  (`id`),
-    CONSTRAINT `fk_sca_assigned` FOREIGN KEY (`assigned_by`) REFERENCES `user`  (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='스터디-CRA 배정';
+    UNIQUE KEY `uk_study_member` (`study_id`, `user_id`),
+    CONSTRAINT `fk_sm_study` FOREIGN KEY (`study_id`) REFERENCES `study` (`id`),
+    CONSTRAINT `fk_sm_user`  FOREIGN KEY (`user_id`)  REFERENCES `user`  (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='스터디 멤버 배정';
+
+CREATE TABLE `study_site` (
+    `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
+    `study_id`         BIGINT          NOT NULL                      COMMENT '스터디 FK',
+    `site_id`          BIGINT          NOT NULL                      COMMENT '사이트 FK',
+    `create_dttm`      DATETIME(6)     NOT NULL,
+    `create_user_id`   BIGINT          NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_study_site` (`study_id`, `site_id`),
+    CONSTRAINT `fk_ss_study` FOREIGN KEY (`study_id`) REFERENCES `study` (`id`),
+    CONSTRAINT `fk_ss_site`  FOREIGN KEY (`site_id`)  REFERENCES `site`  (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='스터디-사이트 배정';
 
 CREATE TABLE `site` (
     `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
-    `study_id`         BIGINT          NOT NULL                      COMMENT '스터디 FK',
     `site_cd`          VARCHAR(100)    NOT NULL                      COMMENT '기관 코드',
     `site_name`        VARCHAR(300)    NOT NULL                      COMMENT '기관명',
     `site_address`     VARCHAR(500)    NULL                          COMMENT '기관 주소',
     `pi_name`          VARCHAR(100)    NULL                          COMMENT 'PI 이름',
-    `assigned_cra`     BIGINT          NULL                          COMMENT '담당 CRA FK',
     `status`           VARCHAR(20)     NOT NULL DEFAULT 'active'     COMMENT 'active / closed',
     `create_dttm`      DATETIME(6)     NOT NULL,
     `update_dttm`      DATETIME(6)     NULL,
     `create_user_id`   BIGINT          NULL,
     `update_user_id`   BIGINT          NULL,
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_site_study_cd` (`study_id`, `site_cd`),
-    CONSTRAINT `fk_site_study`        FOREIGN KEY (`study_id`)    REFERENCES `study` (`id`),
-    CONSTRAINT `fk_site_assigned_cra` FOREIGN KEY (`assigned_cra`) REFERENCES `user` (`id`)
+    UNIQUE KEY `uk_site_cd` (`site_cd`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='임상기관';
 
 CREATE TABLE `report_template` (

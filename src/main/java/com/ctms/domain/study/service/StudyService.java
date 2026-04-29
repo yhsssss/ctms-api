@@ -2,10 +2,14 @@ package com.ctms.domain.study.service;
 
 import com.ctms.common.exception.BusinessException;
 import com.ctms.common.exception.ErrorCode;
+import com.ctms.domain.site.entity.Site;
+import com.ctms.domain.site.repository.SiteRepository;
 import com.ctms.domain.study.entity.Study;
-import com.ctms.domain.study.entity.StudyCraAssignment;
-import com.ctms.domain.study.repository.StudyCraAssignmentRepository;
+import com.ctms.domain.study.entity.StudyMember;
+import com.ctms.domain.study.entity.StudySite;
+import com.ctms.domain.study.repository.StudyMemberRepository;
 import com.ctms.domain.study.repository.StudyRepository;
+import com.ctms.domain.study.repository.StudySiteRepository;
 import com.ctms.domain.user.entity.Role;
 import com.ctms.domain.user.entity.User;
 import com.ctms.domain.user.repository.UserRepository;
@@ -20,9 +24,13 @@ import java.util.List;
 @RequiredArgsConstructor
 public class StudyService {
 
-    private final StudyRepository studyRepository;
-    private final StudyCraAssignmentRepository assignmentRepository;
-    private final UserRepository userRepository;
+    private final StudyRepository       studyRepository;
+    private final StudyMemberRepository memberRepository;
+    private final StudySiteRepository   studySiteRepository;
+    private final SiteRepository        siteRepository;
+    private final UserRepository        userRepository;
+
+    // ── Study CRUD ────────────────────────────────────────────────────────────
 
     @Transactional
     public Study createStudy(String protocolNo, String title, String sponsor, String projectCd,
@@ -44,14 +52,12 @@ public class StudyService {
                              String projectCd, String drug, String indication,
                              String studyPopulation, String comments) {
         Study study = getById(studyId);
-
         if (studyRepository.existsByProtocolNoAndIdNot(protocolNo, studyId)) {
             throw new BusinessException(ErrorCode.STUDY_PROTOCOL_NO_DUPLICATE);
         }
         if (StringUtils.hasText(projectCd) && studyRepository.existsByProjectCdAndIdNot(projectCd, studyId)) {
             throw new BusinessException(ErrorCode.STUDY_PROJECT_CD_DUPLICATE);
         }
-
         study.update(protocolNo, title, sponsor, projectCd, drug, indication, studyPopulation, comments);
         return study;
     }
@@ -59,39 +65,59 @@ public class StudyService {
     @Transactional
     public Study toggleStatus(Long studyId) {
         Study study = getById(studyId);
-        if ("active".equals(study.getStatus())) {
-            study.close();
-        } else {
-            study.activate();
-        }
+        if ("active".equals(study.getStatus())) study.close();
+        else study.activate();
         return study;
     }
 
+    // ── Member assignment ─────────────────────────────────────────────────────
+
     @Transactional
-    public void assignCra(Long studyId, Long craId, Long assignedById) {
-        if (assignmentRepository.existsByStudyIdAndCraId(studyId, craId)) {
-            throw new BusinessException(ErrorCode.CRA_ALREADY_ASSIGNED);
+    public void assignMember(Long studyId, Long userId) {
+        if (memberRepository.existsByStudyIdAndUserId(studyId, userId)) {
+            throw new BusinessException(ErrorCode.MEMBER_ALREADY_ASSIGNED);
         }
         Study study = getById(studyId);
-        User cra = userRepository.findById(craId)
-                .filter(u -> u.getRole() == Role.CRA)
+        User user = userRepository.findById(userId)
+                .filter(u -> u.getRole() == Role.PM || u.getRole() == Role.CRA)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-        User assignedBy = userRepository.findById(assignedById)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-        assignmentRepository.save(StudyCraAssignment.of(study, cra, assignedBy));
+        memberRepository.save(StudyMember.of(study, user));
     }
 
     @Transactional
-    public void removeCra(Long studyId, Long craId) {
-        assignmentRepository.deleteByStudyIdAndCraId(studyId, craId);
+    public void removeMember(Long studyId, Long userId) {
+        memberRepository.deleteByStudyIdAndUserId(studyId, userId);
     }
 
     @Transactional(readOnly = true)
-    public List<User> getAssignedCras(Long studyId) {
-        return assignmentRepository.findByStudyId(studyId).stream()
-                .map(StudyCraAssignment::getCra)
-                .toList();
+    public List<StudyMember> getMembers(Long studyId) {
+        return memberRepository.findByStudyIdWithUser(studyId);
     }
+
+    // ── Site assignment ───────────────────────────────────────────────────────
+
+    @Transactional
+    public void assignSite(Long studyId, Long siteId) {
+        if (studySiteRepository.existsByStudyIdAndSiteId(studyId, siteId)) {
+            throw new BusinessException(ErrorCode.SITE_ALREADY_ASSIGNED);
+        }
+        Study study = getById(studyId);
+        Site site = siteRepository.findById(siteId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.SITE_NOT_FOUND));
+        studySiteRepository.save(StudySite.of(study, site));
+    }
+
+    @Transactional
+    public void unassignSite(Long studyId, Long siteId) {
+        studySiteRepository.deleteByStudyIdAndSiteId(studyId, siteId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Site> getAssignedSites(Long studyId) {
+        return studySiteRepository.findSitesByStudyId(studyId);
+    }
+
+    // ── Queries ───────────────────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
     public List<Study> getAll() {

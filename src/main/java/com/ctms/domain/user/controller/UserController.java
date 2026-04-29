@@ -61,6 +61,16 @@ public class UserController {
         return ApiResponse.ok(users.stream().map(UserResponse::from).toList());
     }
 
+    @GetMapping("/users")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<List<UserResponse>> getUsersByRoleForAssignment(
+            @RequestParam(required = false) Role role) {
+        List<User> users = role != null
+                ? userService.getUsersByRole(role)
+                : userService.getAssignableUsers();
+        return ApiResponse.ok(users.stream().map(UserResponse::from).toList());
+    }
+
     @GetMapping("/users/me")
     public ApiResponse<UserResponse> getMe(@AuthenticationPrincipal UserPrincipal principal) {
         User user = userService.getById(principal.getId());

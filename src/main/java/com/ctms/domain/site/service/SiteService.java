@@ -4,8 +4,6 @@ import com.ctms.common.exception.BusinessException;
 import com.ctms.common.exception.ErrorCode;
 import com.ctms.domain.site.entity.Site;
 import com.ctms.domain.site.repository.SiteRepository;
-import com.ctms.domain.user.entity.User;
-import com.ctms.domain.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,24 +15,22 @@ import java.util.List;
 public class SiteService {
 
     private final SiteRepository siteRepository;
-    private final UserRepository userRepository;
 
     @Transactional
-    public Site createSite(String siteCd, String siteName, String siteAddress,
-                           String piName, Long assignedCraId) {
-        Site site = Site.builder()
-                .siteCd(siteCd).siteName(siteName).siteAddress(siteAddress)
-                .piName(piName)
-                .assignedCra(resolveUser(assignedCraId))
-                .build();
-        return siteRepository.save(site);
+    public Site createSite(String siteCd, String siteName, String siteAddress, String piName) {
+        if (siteRepository.existsBySiteCd(siteCd)) {
+            throw new BusinessException(ErrorCode.SITE_CD_DUPLICATE);
+        }
+        return siteRepository.save(Site.builder()
+                .siteCd(siteCd).siteName(siteName)
+                .siteAddress(siteAddress).piName(piName)
+                .build());
     }
 
     @Transactional
-    public Site updateSite(Long siteId, String siteName, String siteAddress,
-                           String piName, Long assignedCraId) {
+    public Site updateSite(Long siteId, String siteName, String siteAddress, String piName) {
         Site site = getById(siteId);
-        site.update(siteName, siteAddress, piName, resolveUser(assignedCraId));
+        site.update(siteName, siteAddress, piName);
         return site;
     }
 
@@ -47,11 +43,5 @@ public class SiteService {
     public Site getById(Long siteId) {
         return siteRepository.findById(siteId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.SITE_NOT_FOUND));
-    }
-
-    private User resolveUser(Long userId) {
-        if (userId == null) return null;
-        return userRepository.findById(userId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
     }
 }

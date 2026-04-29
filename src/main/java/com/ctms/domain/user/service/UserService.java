@@ -67,6 +67,11 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
+    public List<User> getAssignableUsers() {
+        return userRepository.findByRoleIn(List.of(Role.PM, Role.CRA));
+    }
+
+    @Transactional(readOnly = true)
     public User getById(Long userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));

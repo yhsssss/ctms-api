@@ -1,15 +1,15 @@
 package com.ctms.domain.study.controller;
 
 import com.ctms.common.ApiResponse;
+import com.ctms.domain.site.entity.Site;
 import com.ctms.domain.study.entity.Study;
-import com.ctms.domain.user.entity.User;
+import com.ctms.domain.study.entity.StudyMember;
 import com.ctms.domain.study.service.StudyService;
-import com.ctms.infrastructure.security.UserPrincipal;
+import com.ctms.domain.user.entity.Role;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -20,6 +20,8 @@ import java.util.List;
 public class StudyController {
 
     private final StudyService studyService;
+
+    // ── Study CRUD ────────────────────────────────────────────────────────────
 
     @GetMapping
     public ApiResponse<List<StudyResponse>> getAll() {
@@ -56,31 +58,49 @@ public class StudyController {
         return ApiResponse.ok(StudyResponse.from(studyService.toggleStatus(studyId)));
     }
 
-    @GetMapping("/{studyId}/cras")
-    public ApiResponse<List<CraResponse>> getAssignedCras(@PathVariable Long studyId) {
-        return ApiResponse.ok(studyService.getAssignedCras(studyId).stream().map(CraResponse::from).toList());
+    // ── Member assignment ─────────────────────────────────────────────────────
+
+    @GetMapping("/{studyId}/members")
+    public ApiResponse<List<MemberResponse>> getMembers(@PathVariable Long studyId) {
+        return ApiResponse.ok(studyService.getMembers(studyId).stream().map(MemberResponse::from).toList());
     }
 
-    @PostMapping("/{studyId}/cras/{craId}")
+    @PostMapping("/{studyId}/members/{userId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
-    public ApiResponse<Void> assignCra(@PathVariable Long studyId, @PathVariable Long craId,
-                                       @AuthenticationPrincipal UserPrincipal principal) {
-        studyService.assignCra(studyId, craId, principal.getId());
+    public ApiResponse<Void> assignMember(@PathVariable Long studyId, @PathVariable Long userId) {
+        studyService.assignMember(studyId, userId);
         return ApiResponse.ok();
     }
 
-    @DeleteMapping("/{studyId}/cras/{craId}")
+    @DeleteMapping("/{studyId}/members/{userId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
-    public ApiResponse<Void> removeCra(@PathVariable Long studyId, @PathVariable Long craId) {
-        studyService.removeCra(studyId, craId);
+    public ApiResponse<Void> removeMember(@PathVariable Long studyId, @PathVariable Long userId) {
+        studyService.removeMember(studyId, userId);
         return ApiResponse.ok();
     }
 
-    public record CraResponse(Long id, String name, String email) {
-        static CraResponse from(User u) {
-            return new CraResponse(u.getId(), u.getName(), u.getEmail());
-        }
+    // ── Site assignment ───────────────────────────────────────────────────────
+
+    @GetMapping("/{studyId}/sites")
+    public ApiResponse<List<SiteResponse>> getAssignedSites(@PathVariable Long studyId) {
+        return ApiResponse.ok(studyService.getAssignedSites(studyId).stream().map(SiteResponse::from).toList());
     }
+
+    @PostMapping("/{studyId}/sites/{siteId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<Void> assignSite(@PathVariable Long studyId, @PathVariable Long siteId) {
+        studyService.assignSite(studyId, siteId);
+        return ApiResponse.ok();
+    }
+
+    @DeleteMapping("/{studyId}/sites/{siteId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<Void> unassignSite(@PathVariable Long studyId, @PathVariable Long siteId) {
+        studyService.unassignSite(studyId, siteId);
+        return ApiResponse.ok();
+    }
+
+    // ── Records ───────────────────────────────────────────────────────────────
 
     public record StudyRequest(
             @NotBlank String protocolNo, @NotBlank String title, @NotBlank String sponsor,
@@ -94,6 +114,19 @@ public class StudyController {
             return new StudyResponse(s.getId(), s.getProtocolNo(), s.getTitle(), s.getSponsor(),
                     s.getProjectCd(), s.getDrug(), s.getIndication(), s.getStudyPopulation(),
                     s.getComments(), s.getStatus());
+        }
+    }
+
+    public record MemberResponse(Long userId, String name, String email, Role role) {
+        static MemberResponse from(StudyMember m) {
+            return new MemberResponse(m.getUser().getId(), m.getUser().getName(),
+                    m.getUser().getEmail(), m.getRole());
+        }
+    }
+
+    public record SiteResponse(Long id, String siteCd, String siteName, String piName) {
+        static SiteResponse from(Site s) {
+            return new SiteResponse(s.getId(), s.getSiteCd(), s.getSiteName(), s.getPiName());
         }
     }
 }
