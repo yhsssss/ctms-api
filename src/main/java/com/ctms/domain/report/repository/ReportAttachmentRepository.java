@@ -7,4 +7,5 @@ import java.util.List;
 
 public interface ReportAttachmentRepository extends JpaRepository<ReportAttachment, Long> {
     List<ReportAttachment> findByReportId(Long reportId);
+    void deleteByReportId(Long reportId);
 }

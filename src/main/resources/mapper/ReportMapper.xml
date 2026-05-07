@@ -7,7 +7,7 @@
     <select id="findReportsByCondition" resultType="com.ctms.domain.report.dto.ReportSummaryDto">
         SELECT
             r.id,
-            s.name        AS studyName,
+            s.title       AS studyName,
             si.site_name  AS siteName,
             r.report_type AS reportType,
             r.version_no  AS versionNo,
@@ -15,11 +15,12 @@
             r.visit_type  AS visitType,
             r.status,
             u.name        AS craName,
-            r.create_dttm AS createDttm
-        FROM REPORT r
-        JOIN STUDY s  ON s.id = r.study_id
-        JOIN SITE si  ON si.id = r.site_id
-        JOIN USER u   ON u.id = r.cra_id
+            r.create_dttm AS createDttm,
+            r.update_dttm AS updateDttm
+        FROM report r
+        JOIN study s  ON s.id = r.study_id
+        JOIN site si  ON si.id = r.site_id
+        JOIN user u   ON u.id = r.cra_id
         <where>
             <if test="studyId != null">
                 AND r.study_id = #{studyId}

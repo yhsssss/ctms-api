@@ -21,4 +21,5 @@ public class ReportSummaryDto {
     private String status;
     private String craName;
     private LocalDateTime createDttm;
+    private LocalDateTime updateDttm;
 }
