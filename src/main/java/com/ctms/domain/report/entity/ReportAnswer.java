@@ -31,6 +31,9 @@ public class ReportAnswer {
     @JoinColumn(name = "question_id", nullable = false)
     private TemplateQuestion question;
 
+    @Column(name = "response", length = 10)
+    private String response;   // Y / N / N/A 선택값 (nullable)
+
     @Column(columnDefinition = "TEXT")
     private String answer;
 
@@ -46,15 +49,17 @@ public class ReportAnswer {
     @Column(name = "create_user_id", updatable = false)
     private Long createUserId;
 
-    public static ReportAnswer of(Report report, TemplateQuestion question, String answer) {
+    public static ReportAnswer of(Report report, TemplateQuestion question, String response, String answer) {
         ReportAnswer ra = new ReportAnswer();
         ra.report = report;
         ra.question = question;
+        ra.response = response;
         ra.answer = answer;
         return ra;
     }
 
-    public void updateAnswer(String answer) {
+    public void updateAnswer(String response, String answer) {
+        this.response = response;
         this.answer = answer;
     }
 }

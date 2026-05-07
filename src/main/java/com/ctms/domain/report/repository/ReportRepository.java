@@ -3,6 +3,7 @@ package com.ctms.domain.report.repository;
 import com.ctms.domain.report.entity.Report;
 import com.ctms.domain.report.entity.ReportStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -17,6 +18,13 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
 
     @Query("SELECT MAX(r.versionNo) FROM Report r WHERE r.site.id = :siteId AND r.reportType = :reportType")
     Optional<Integer> findMaxVersionNo(@Param("siteId") Long siteId, @Param("reportType") String reportType);
+
+    @Query("SELECT r FROM Report r JOIN FETCH r.study JOIN FETCH r.site JOIN FETCH r.cra LEFT JOIN FETCH r.coMonitor WHERE r.id = :id")
+    Optional<Report> findByIdWithRelations(@Param("id") Long id);
+
+    @Modifying
+    @Query(value = "UPDATE report SET update_dttm = NOW(6) WHERE id = :id", nativeQuery = true)
+    void bumpUpdateDttm(@Param("id") Long id);
 
     List<Report> findByStudyIdAndStatus(Long studyId, ReportStatus status);
 }
