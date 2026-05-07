@@ -20,7 +20,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/reports")
@@ -41,7 +40,7 @@ public class ReportController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('CRA')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
     public ApiResponse<ReportResponse> createDraft(@Valid @RequestBody CreateReportRequest req,
                                                    @AuthenticationPrincipal UserPrincipal principal) {
         Report report = reportService.createDraft(req.studyId(), req.siteId(), req.reportType(),
@@ -49,26 +48,44 @@ public class ReportController {
         return ApiResponse.ok(ReportResponse.from(report));
     }
 
+    @GetMapping("/{reportId}")
+    @PreAuthorize("hasAnyRole('PM', 'CRA', 'ADMIN')")
+    public ApiResponse<ReportDetailResponse> getDetail(@PathVariable Long reportId) {
+        ReportService.ReportDetailData data = reportService.getDetailData(reportId);
+        return ApiResponse.ok(ReportDetailResponse.from(data.report(), data.answers(), data.attendees()));
+    }
+
     @PutMapping("/{reportId}/draft")
-    @PreAuthorize("hasRole('CRA')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
     public ApiResponse<ReportResponse> saveDraft(@PathVariable Long reportId,
                                                  @Valid @RequestBody SaveDraftRequest req) {
         Report report = reportService.saveDraft(reportId, req.visitDate(), req.visitType(),
-                req.purpose(), req.nextVisitDate(), req.coMonitorId(), req.answers(),
-                req.attendees().stream().map(a -> new ReportService.AttendeeInput(
-                        a.organization(), a.name(), a.title())).toList());
+                req.purpose(), req.nextVisitDate(), req.coMonitorId(),
+                req.answers() != null ? req.answers().stream()
+                        .map(a -> new ReportService.AnswerInput(a.questionId(), a.response(), a.answer()))
+                        .toList() : List.of(),
+                req.attendees() != null ? req.attendees().stream()
+                        .map(a -> new ReportService.AttendeeInput(a.organization(), a.name(), a.title()))
+                        .toList() : List.of());
         return ApiResponse.ok(ReportResponse.from(report));
     }
 
+    @DeleteMapping("/{reportId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
+    public ApiResponse<Void> delete(@PathVariable Long reportId) {
+        reportService.delete(reportId);
+        return ApiResponse.ok();
+    }
+
     @PostMapping("/{reportId}/submit")
-    @PreAuthorize("hasRole('CRA')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
     public ApiResponse<Void> submit(@PathVariable Long reportId) {
         reportService.submit(reportId);
         return ApiResponse.ok();
     }
 
     @PostMapping(value = "/{reportId}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasRole('CRA')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
     public ApiResponse<Void> uploadAttachment(@PathVariable Long reportId,
                                               @RequestParam MultipartFile file,
                                               @AuthenticationPrincipal UserPrincipal principal) {
@@ -129,7 +146,8 @@ public class ReportController {
     public record SaveDraftRequest(
             LocalDate visitDate, VisitType visitType, String purpose,
             LocalDate nextVisitDate, Long coMonitorId,
-            Map<Long, String> answers, List<AttendeeInput> attendees) {
+            List<AnswerInput> answers, List<AttendeeInput> attendees) {
+        public record AnswerInput(Long questionId, String response, String answer) {}
         public record AttendeeInput(String organization, String name, String title) {}
     }
 
@@ -140,6 +158,38 @@ public class ReportController {
         static ReportResponse from(Report r) {
             return new ReportResponse(r.getId(), r.getStudy().getId(), r.getSite().getId(),
                     r.getReportType(), r.getVersionNo(), r.getStatus().name());
+        }
+    }
+
+    public record ReportDetailResponse(
+            Long id, Long studyId, String studyTitle, Long siteId, String siteName,
+            String reportType, Integer versionNo, String status, String visitType,
+            String visitDate, String purpose, String nextVisitDate, Long coMonitorId,
+            List<AnswerDto> answers, List<AttendeeDto> attendees) {
+
+        public record AnswerDto(Long questionId, String response, String answer) {}
+        public record AttendeeDto(String organization, String name, String title) {}
+
+        static ReportDetailResponse from(Report r, List<ReportAnswer> answers, List<ReportAttendee> attendees) {
+            return new ReportDetailResponse(
+                    r.getId(),
+                    r.getStudy().getId(),
+                    r.getStudy().getTitle(),
+                    r.getSite().getId(),
+                    r.getSite().getSiteName(),
+                    r.getReportType(),
+                    r.getVersionNo(),
+                    r.getStatus().name(),
+                    r.getVisitType() != null ? r.getVisitType().name() : null,
+                    r.getVisitDate() != null ? r.getVisitDate().toString() : null,
+                    r.getPurpose(),
+                    r.getNextVisitDate() != null ? r.getNextVisitDate().toString() : null,
+                    r.getCoMonitor() != null ? r.getCoMonitor().getId() : null,
+                    answers.stream().map(a -> new AnswerDto(
+                            a.getQuestion().getId(), a.getResponse(), a.getAnswer())).toList(),
+                    attendees.stream().map(a -> new AttendeeDto(
+                            a.getOrganization(), a.getName(), a.getTitle())).toList()
+            );
         }
     }
 }

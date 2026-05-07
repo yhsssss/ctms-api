@@ -21,7 +21,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -62,19 +61,34 @@ public class ReportService {
     @Transactional
     public Report saveDraft(Long reportId, LocalDate visitDate, VisitType visitType,
                             String purpose, LocalDate nextVisitDate, Long coMonitorId,
-                            Map<Long, String> answers, List<AttendeeInput> attendees) {
+                            List<AnswerInput> answers, List<AttendeeInput> attendees) {
         Report report = getById(reportId);
         User coMonitor = coMonitorId != null
                 ? userRepository.findById(coMonitorId).orElse(null) : null;
         report.updateDraft(visitDate, visitType, purpose, nextVisitDate, coMonitor);
         saveAnswers(report, answers);
         saveAttendees(report, attendees);
+        reportRepository.bumpUpdateDttm(reportId);
         return report;
     }
 
     @Transactional
     public void submit(Long reportId) {
         getById(reportId).submit();
+    }
+
+    @Transactional
+    public void delete(Long reportId) {
+        Report report = getById(reportId);
+        // DRAFT 또는 REVISION_REQUESTED 상태만 삭제 허용
+        if (report.getStatus() != ReportStatus.DRAFT && report.getStatus() != ReportStatus.REVISION_REQUESTED) {
+            throw new BusinessException(ErrorCode.REPORT_STATUS_INVALID);
+        }
+        answerRepository.deleteByReportId(reportId);
+        attendeeRepository.deleteByReportId(reportId);
+        attachmentRepository.findByReportId(reportId).forEach(a -> storageService.delete(a.getFilePath()));
+        attachmentRepository.deleteByReportId(reportId);
+        reportRepository.deleteById(reportId);
     }
 
     @Transactional
@@ -99,6 +113,21 @@ public class ReportService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.REPORT_NOT_FOUND));
     }
 
+    /**
+     * 리포트 상세 조회 — 연관 엔티티(study, site, coMonitor)를 JOIN FETCH로 한 번에 로드하고
+     * 답변/참석자도 같은 트랜잭션 안에서 조회하여 LazyInitializationException 방지
+     */
+    @Transactional(readOnly = true)
+    public ReportDetailData getDetailData(Long reportId) {
+        Report report = reportRepository.findByIdWithRelations(reportId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.REPORT_NOT_FOUND));
+        List<ReportAnswer> answers = answerRepository.findByReportId(reportId);
+        List<ReportAttendee> attendees = attendeeRepository.findByReportId(reportId);
+        return new ReportDetailData(report, answers, attendees);
+    }
+
+    public record ReportDetailData(Report report, List<ReportAnswer> answers, List<ReportAttendee> attendees) {}
+
     @Transactional(readOnly = true)
     public List<ReportAnswer> getAnswers(Long reportId) {
         return answerRepository.findByReportId(reportId);
@@ -114,14 +143,15 @@ public class ReportService {
         return attachmentRepository.findByReportId(reportId);
     }
 
-    private void saveAnswers(Report report, Map<Long, String> answers) {
-        answers.forEach((questionId, value) -> {
-            TemplateQuestion question = questionRepository.findById(questionId)
+    private void saveAnswers(Report report, List<AnswerInput> answers) {
+        answers.forEach(input -> {
+            TemplateQuestion question = questionRepository.findById(input.questionId())
                     .orElseThrow(() -> new BusinessException(ErrorCode.QUESTION_NOT_FOUND));
-            answerRepository.findByReportIdAndQuestionId(report.getId(), questionId)
+            answerRepository.findByReportIdAndQuestionId(report.getId(), input.questionId())
                     .ifPresentOrElse(
-                            a -> a.updateAnswer(value),
-                            () -> answerRepository.save(ReportAnswer.of(report, question, value))
+                            a -> a.updateAnswer(input.response(), input.answer()),
+                            () -> answerRepository.save(
+                                    ReportAnswer.of(report, question, input.response(), input.answer()))
                     );
         });
     }
@@ -133,4 +163,5 @@ public class ReportService {
     }
 
     public record AttendeeInput(String organization, String name, String title) {}
+    public record AnswerInput(Long questionId, String response, String answer) {}
 }
