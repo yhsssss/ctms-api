@@ -27,12 +27,8 @@ public class TemplateQuestion extends BaseEntity {
     @Column(name = "question_text", nullable = false, columnDefinition = "TEXT")
     private String label;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "question_type", nullable = false, length = 20)
-    private QuestionType questionType;
-
-    @Column(columnDefinition = "JSON")
-    private String options;
+    @Column(name = "response", length = 500)
+    private String response;
 
     @Column(name = "order_index", nullable = false)
     private int orderIndex;
@@ -45,12 +41,11 @@ public class TemplateQuestion extends BaseEntity {
     @Column(name = "is_deleted", nullable = false)
     private boolean isDeleted = false;
 
-    public void update(TemplateSection section, String label, QuestionType questionType,
-                       String options, int orderIndex, boolean isRequired) {
+    public void update(TemplateSection section, String label, String response,
+                       int orderIndex, boolean isRequired) {
         this.section = section;
         this.label = label;
-        this.questionType = questionType;
-        this.options = options;
+        this.response = response;
         this.orderIndex = orderIndex;
         this.isRequired = isRequired;
     }
