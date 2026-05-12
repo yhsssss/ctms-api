@@ -7,8 +7,8 @@ import lombok.*;
 
 @Entity
 @Table(name = "report_template",
-        uniqueConstraints = @UniqueConstraint(name = "uk_template_study_type",
-                columnNames = {"study_id", "report_type"}))
+        uniqueConstraints = @UniqueConstraint(name = "uk_template_study_type_ver",
+                columnNames = {"study_id", "report_type", "version_no"}))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Builder
@@ -25,4 +25,22 @@ public class ReportTemplate extends BaseEntity {
 
     @Column(name = "report_type", nullable = false, length = 100)
     private String reportType;
+
+    @Builder.Default
+    @Column(name = "version_no", nullable = false)
+    private int versionNo = 1;
+
+    @Column(name = "nickname", length = 200)
+    private String nickname;
+
+    @Builder.Default
+    @Column(name = "is_active", nullable = false)
+    private boolean isActive = true;
+
+    public void updateNickname(String nickname) {
+        this.nickname = nickname;
+    }
+
+    public void activate()   { this.isActive = true; }
+    public void deactivate() { this.isActive = false; }
 }
