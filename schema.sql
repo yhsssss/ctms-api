@@ -79,12 +79,15 @@ CREATE TABLE `report_template` (
     `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
     `study_id`         BIGINT          NOT NULL                      COMMENT '스터디 FK',
     `report_type`      VARCHAR(10)     NOT NULL                      COMMENT 'PSV / SIV / IMV / COV',
+    `version_no`       INT             NOT NULL DEFAULT 1            COMMENT '버전 번호',
+    `nickname`         VARCHAR(200)    NULL                          COMMENT '버전 닉네임',
+    `is_active`        TINYINT(1)      NOT NULL DEFAULT 1            COMMENT '활성 버전 여부',
     `create_dttm`      DATETIME(6)     NOT NULL,
     `update_dttm`      DATETIME(6)     NULL,
     `create_user_id`   BIGINT          NULL,
     `update_user_id`   BIGINT          NULL,
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_template_study_type` (`study_id`, `report_type`),
+    UNIQUE KEY `uk_template_study_type_ver` (`study_id`, `report_type`, `version_no`),
     CONSTRAINT `fk_rt_study` FOREIGN KEY (`study_id`) REFERENCES `study` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트 템플릿';
 
@@ -201,5 +204,20 @@ CREATE TABLE `report_attendee` (
     PRIMARY KEY (`id`),
     CONSTRAINT `fk_attendee_report` FOREIGN KEY (`report_id`) REFERENCES `report` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트 참석자';
+
+CREATE TABLE `question_bank` (
+    `id`             BIGINT       NOT NULL AUTO_INCREMENT       COMMENT 'PK',
+    `report_type`    VARCHAR(10)  NULL                          COMMENT 'PSV/SIV/IMV/COV, NULL이면 공통',
+    `section_hint`   VARCHAR(200) NULL                          COMMENT '섹션 이름 힌트',
+    `label`          TEXT         NOT NULL                      COMMENT '질문 내용',
+    `response`       VARCHAR(500) NULL                          COMMENT 'Y,N,N/A or NULL',
+    `is_required`    TINYINT(1)   NOT NULL DEFAULT 0,
+    `order_index`    INT          NOT NULL DEFAULT 0,
+    `create_dttm`    DATETIME(6)  NOT NULL,
+    `update_dttm`    DATETIME(6)  NULL,
+    `create_user_id` BIGINT       NULL,
+    `update_user_id` BIGINT       NULL,
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='질문 뱅크';
 
 SET FOREIGN_KEY_CHECKS = 1;
