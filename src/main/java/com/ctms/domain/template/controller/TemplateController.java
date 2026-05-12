@@ -1,6 +1,7 @@
 package com.ctms.domain.template.controller;
 
 import com.ctms.common.ApiResponse;
+import com.ctms.domain.questionbank.service.QuestionBankService;
 import com.ctms.domain.template.entity.*;
 import com.ctms.domain.template.service.TemplateService;
 import jakarta.validation.Valid;
@@ -10,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -20,6 +22,7 @@ import java.util.stream.Collectors;
 public class TemplateController {
 
     private final TemplateService templateService;
+    private final QuestionBankService questionBankService;
 
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
@@ -44,8 +47,65 @@ public class TemplateController {
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<TemplateResponse> createTemplate(@Valid @RequestBody CreateTemplateRequest req) {
-        ReportTemplate template = templateService.createTemplate(req.studyId(), req.reportType());
+        ReportTemplate template = templateService.createTemplate(req.studyId(), req.reportType(), req.copyFromTemplateId());
         return ApiResponse.ok(TemplateResponse.from(template));
+    }
+
+    /** 다른 스터디의 동일 reportType active 템플릿 목록 (복사 소스 선택용) */
+    @GetMapping("/cross-study")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<List<CrossStudyTemplateResponse>> getCrossStudy(
+            @RequestParam String reportType,
+            @RequestParam Long excludeStudyId) {
+        return ApiResponse.ok(
+                templateService.getCrossStudyTemplates(reportType, excludeStudyId).stream()
+                        .map(row -> {
+                            ReportTemplate t = (ReportTemplate) row[0];
+                            int count = ((Number) row[1]).intValue();
+                            return new CrossStudyTemplateResponse(
+                                    t.getId(),
+                                    t.getStudy().getTitle(),
+                                    t.getStudy().getProjectCd(),
+                                    t.getVersionNo(),
+                                    count);
+                        }).toList());
+    }
+
+    /** 새 버전 생성. sourceTemplateId가 있으면 해당 버전의 내용을 복사 */
+    @PostMapping("/{templateId}/new-version")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<TemplateResponse> createVersion(
+            @PathVariable Long templateId,
+            @RequestBody(required = false) NewVersionRequest req) {
+        ReportTemplate source = templateService.getTemplateById(templateId);
+        Long sourceId = (req != null && req.copyFromTemplateId() != null) ? req.copyFromTemplateId() : null;
+        ReportTemplate newTemplate = templateService.createVersion(
+                source.getStudy().getId(), source.getReportType(), sourceId);
+        return ApiResponse.ok(TemplateResponse.from(newTemplate));
+    }
+
+    /** 닉네임 업데이트 */
+    @PutMapping("/{templateId}/nickname")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<TemplateResponse> updateNickname(@PathVariable Long templateId,
+                                                        @RequestBody NicknameRequest req) {
+        return ApiResponse.ok(TemplateResponse.from(
+                templateService.updateNickname(templateId, req.nickname())));
+    }
+
+    /** 특정 버전을 active로 변경 */
+    @PutMapping("/{templateId}/activate")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<TemplateResponse> activateVersion(@PathVariable Long templateId) {
+        return ApiResponse.ok(TemplateResponse.from(templateService.activateVersion(templateId)));
+    }
+
+    /** 버전 삭제. 해당 버전으로 작성된 리포트가 있으면 409 반환 */
+    @DeleteMapping("/{templateId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<Void> deleteTemplate(@PathVariable Long templateId) {
+        templateService.deleteTemplate(templateId);
+        return ApiResponse.ok();
     }
 
     @GetMapping("/{templateId}/sections")
@@ -110,8 +170,32 @@ public class TemplateController {
         return ApiResponse.ok();
     }
 
+    /** Question Bank에서 선택한 항목들을 템플릿 질문으로 복사 */
+    @PostMapping("/{templateId}/import-from-bank")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<List<QuestionResponse>> importFromBank(
+            @PathVariable Long templateId,
+            @RequestBody ImportFromBankRequest req) {
+        int startOrder = templateService.getQuestions(templateId).size();
+        List<QuestionResponse> added = questionBankService.findByIds(req.questionBankIds()).stream()
+                .map(bank -> templateService.addQuestion(
+                        templateId,
+                        null,   // sectionId — 사용자가 나중에 이동 가능
+                        bank.getLabel(),
+                        bank.getResponse(),
+                        startOrder + req.questionBankIds().indexOf(bank.getId()),
+                        bank.isRequired()))
+                .map(QuestionResponse::from)
+                .toList();
+        return ApiResponse.ok(added);
+    }
+
     // --- Records ---
-    public record CreateTemplateRequest(@NotNull Long studyId, @NotBlank String reportType) {}
+    public record ImportFromBankRequest(List<Long> questionBankIds) {}
+    public record NewVersionRequest(Long copyFromTemplateId) {}
+    public record NicknameRequest(String nickname) {}
+    public record CreateTemplateRequest(@NotNull Long studyId, @NotBlank String reportType, Long copyFromTemplateId) {}
+    public record CrossStudyTemplateResponse(Long id, String studyTitle, String projectCd, int versionNo, int questionCount) {}
     public record SectionRequest(@NotBlank String sectionTitle, int orderIndex) {}
 
     public record QuestionRequest(
@@ -121,9 +205,12 @@ public class TemplateController {
             int orderIndex,
             boolean isRequired) {}
 
-    public record TemplateResponse(Long id, Long studyId, String reportType) {
+    public record TemplateResponse(Long id, Long studyId, String reportType,
+                                   int versionNo, String nickname, boolean isActive,
+                                   LocalDateTime updateDttm) {
         static TemplateResponse from(ReportTemplate t) {
-            return new TemplateResponse(t.getId(), t.getStudy().getId(), t.getReportType());
+            return new TemplateResponse(t.getId(), t.getStudy().getId(), t.getReportType(),
+                    t.getVersionNo(), t.getNickname(), t.isActive(), t.getUpdateDttm());
         }
     }
 
