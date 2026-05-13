@@ -27,4 +27,8 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
     void bumpUpdateDttm(@Param("id") Long id);
 
     List<Report> findByStudyIdAndStatus(Long studyId, ReportStatus status);
+
+    boolean existsByStudyId(Long studyId);
+
+    boolean existsBySiteId(Long siteId);
 }

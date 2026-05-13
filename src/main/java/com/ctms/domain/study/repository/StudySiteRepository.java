@@ -9,7 +9,10 @@ import java.util.List;
 
 public interface StudySiteRepository extends JpaRepository<StudySite, Long> {
     boolean existsByStudyIdAndSiteId(Long studyId, Long siteId);
+    boolean existsByStudyId(Long studyId);
+    boolean existsBySiteId(Long siteId);
     void deleteByStudyIdAndSiteId(Long studyId, Long siteId);
+    void deleteByStudyId(Long studyId);
 
     @Query("SELECT ss.site FROM StudySite ss WHERE ss.study.id = :studyId ORDER BY ss.site.siteCd")
     List<Site> findSitesByStudyId(Long studyId);

@@ -45,6 +45,13 @@ public class SiteController {
         return ApiResponse.ok(SiteResponse.from(site));
     }
 
+    @DeleteMapping("/{siteId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<Void> delete(@PathVariable Long siteId) {
+        siteService.deleteSite(siteId);
+        return ApiResponse.ok();
+    }
+
     public record SiteRequest(@NotBlank String siteCd, @NotBlank String siteName,
                               String siteAddress, String piName) {}
 

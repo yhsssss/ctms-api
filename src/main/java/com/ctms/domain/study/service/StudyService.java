@@ -2,6 +2,7 @@ package com.ctms.domain.study.service;
 
 import com.ctms.common.exception.BusinessException;
 import com.ctms.common.exception.ErrorCode;
+import com.ctms.domain.report.repository.ReportRepository;
 import com.ctms.domain.site.entity.Site;
 import com.ctms.domain.site.repository.SiteRepository;
 import com.ctms.domain.study.entity.Study;
@@ -29,6 +30,7 @@ public class StudyService {
     private final StudySiteRepository   studySiteRepository;
     private final SiteRepository        siteRepository;
     private final UserRepository        userRepository;
+    private final ReportRepository      reportRepository;
 
     // ── Study CRUD ────────────────────────────────────────────────────────────
 
@@ -60,6 +62,17 @@ public class StudyService {
         }
         study.update(protocolNo, title, sponsor, projectCd, drug, indication, studyPopulation, comments);
         return study;
+    }
+
+    @Transactional
+    public void deleteStudy(Long studyId) {
+        getById(studyId); // 존재 확인
+        if (studySiteRepository.existsByStudyId(studyId))
+            throw new BusinessException(ErrorCode.STUDY_HAS_SITES);
+        if (reportRepository.existsByStudyId(studyId))
+            throw new BusinessException(ErrorCode.STUDY_HAS_REPORTS);
+        memberRepository.deleteAll(memberRepository.findByStudyIdWithUser(studyId));
+        studyRepository.deleteById(studyId);
     }
 
     @Transactional

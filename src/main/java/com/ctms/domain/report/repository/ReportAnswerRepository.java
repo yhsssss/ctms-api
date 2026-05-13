@@ -14,4 +14,7 @@ public interface ReportAnswerRepository extends JpaRepository<ReportAnswer, Long
 
     Optional<ReportAnswer> findByReportIdAndQuestionId(Long reportId, Long questionId);
     void deleteByReportId(Long reportId);
+
+    @Query("SELECT COUNT(a) > 0 FROM ReportAnswer a WHERE a.question.template.id = :templateId")
+    boolean existsByTemplateId(@Param("templateId") Long templateId);
 }

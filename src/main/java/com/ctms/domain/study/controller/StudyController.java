@@ -58,6 +58,13 @@ public class StudyController {
         return ApiResponse.ok(StudyResponse.from(studyService.toggleStatus(studyId)));
     }
 
+    @DeleteMapping("/{studyId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<Void> delete(@PathVariable Long studyId) {
+        studyService.deleteStudy(studyId);
+        return ApiResponse.ok();
+    }
+
     // ── Member assignment ─────────────────────────────────────────────────────
 
     @GetMapping("/{studyId}/members")
