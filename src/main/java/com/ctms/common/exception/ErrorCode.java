@@ -27,6 +27,12 @@ public enum ErrorCode {
     SITE_NOT_FOUND(HttpStatus.NOT_FOUND, "Site not found"),
     SITE_CD_DUPLICATE(HttpStatus.CONFLICT, "Site code is already in use"),
     SITE_ALREADY_ASSIGNED(HttpStatus.CONFLICT, "Site is already assigned to another study"),
+    SITE_HAS_REPORTS(HttpStatus.CONFLICT, "Cannot delete: this site has reports. Delete all reports first."),
+    SITE_ASSIGNED_TO_STUDY(HttpStatus.CONFLICT, "Cannot delete: this site is assigned to a study. Unassign it first."),
+
+    // Study (delete)
+    STUDY_HAS_SITES(HttpStatus.CONFLICT, "Cannot delete: this study has assigned sites. Remove all sites first."),
+    STUDY_HAS_REPORTS(HttpStatus.CONFLICT, "Cannot delete: this study has reports. Delete all reports first."),
 
     // Template
     TEMPLATE_NOT_FOUND(HttpStatus.NOT_FOUND, "Template not found"),

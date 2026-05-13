@@ -68,6 +68,9 @@ public class Report extends BaseEntity {
     @Column(columnDefinition = "TEXT")
     private String purpose;
 
+    @Column(name = "visit_location", length = 500)
+    private String visitLocation;
+
     @Column(name = "next_visit_date")
     private LocalDate nextVisitDate;
 
@@ -107,11 +110,12 @@ public class Report extends BaseEntity {
     }
 
     public void updateDraft(LocalDate visitDate, VisitType visitType, String purpose,
-                            LocalDate nextVisitDate, User coMonitor) {
+                            String visitLocation, LocalDate nextVisitDate, User coMonitor) {
         requireStatus(ReportStatus.DRAFT);
         if (visitDate != null)     this.visitDate = visitDate;
         if (visitType != null)     this.visitType = visitType;
         if (purpose != null)       this.purpose = purpose;
+        this.visitLocation = visitLocation;   // null = clear is intentional
         if (nextVisitDate != null) this.nextVisitDate = nextVisitDate;
         this.coMonitor = coMonitor;
     }
