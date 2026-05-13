@@ -37,8 +37,15 @@ public class ReportTemplate extends BaseEntity {
     @Column(name = "is_active", nullable = false)
     private boolean isActive = true;
 
+    @Column(name = "header_config", columnDefinition = "TEXT")
+    private String headerConfig;
+
     public void updateNickname(String nickname) {
         this.nickname = nickname;
+    }
+
+    public void updateHeaderConfig(String headerConfig) {
+        this.headerConfig = headerConfig;
     }
 
     public void activate()   { this.isActive = true; }

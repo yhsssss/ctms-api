@@ -21,6 +21,11 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class TemplateService {
 
+    public static final String DEFAULT_HEADER_CONFIG =
+        "{\"studyInfo\":{\"client\":true,\"protocolNo\":true,\"projectCd\":true,\"drug\":true,\"indication\":true,\"studyPopulation\":true}," +
+        "\"siteInfo\":{\"piName\":true,\"siteName\":true,\"siteNo\":true,\"siteAddress\":true}," +
+        "\"tripInfo\":{\"dateOfVisit\":true,\"typeOfVisit\":true,\"monitor\":true,\"coMonitor\":true,\"visitLocation\":true,\"visitAttendees\":true,\"sitePersonnel\":true}}";
+
     private final ReportTemplateRepository templateRepository;
     private final TemplateSectionRepository sectionRepository;
     private final TemplateQuestionRepository questionRepository;
@@ -37,9 +42,17 @@ public class TemplateService {
         }
         Study study = studyRepository.findById(studyId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.STUDY_NOT_FOUND));
+        String headerConfig = DEFAULT_HEADER_CONFIG;
+        if (copyFromTemplateId != null) {
+            ReportTemplate source = getTemplateById(copyFromTemplateId);
+            // inherit header config from source if present
+            if (source.getHeaderConfig() != null) headerConfig = source.getHeaderConfig();
+        }
+
         ReportTemplate newTemplate = templateRepository.save(ReportTemplate.builder()
                 .study(study).reportType(reportType)
-                .versionNo(1).isActive(true).build());
+                .versionNo(1).isActive(true)
+                .headerConfig(headerConfig).build());
 
         if (copyFromTemplateId != null) {
             ReportTemplate source = getTemplateById(copyFromTemplateId);
@@ -76,9 +89,17 @@ public class TemplateService {
 
         int nextVersion = templateRepository.findMaxVersionNo(studyId, reportType) + 1;
 
+        // headerConfig: copy from source if available, else default
+        String headerConfig = DEFAULT_HEADER_CONFIG;
+        if (sourceTemplateId != null) {
+            ReportTemplate src = getTemplateById(sourceTemplateId);
+            if (src.getHeaderConfig() != null) headerConfig = src.getHeaderConfig();
+        }
+
         ReportTemplate newTemplate = templateRepository.save(ReportTemplate.builder()
                 .study(study).reportType(reportType)
-                .versionNo(nextVersion).isActive(false).build());
+                .versionNo(nextVersion).isActive(false)
+                .headerConfig(headerConfig).build());
 
         // 소스 버전 복사
         if (sourceTemplateId != null) {
@@ -121,6 +142,14 @@ public class TemplateService {
     public ReportTemplate updateNickname(Long templateId, String nickname) {
         ReportTemplate template = getTemplateById(templateId);
         template.updateNickname(nickname);
+        return template;
+    }
+
+    /** 헤더 설정 업데이트 */
+    @Transactional
+    public ReportTemplate updateHeaderConfig(Long templateId, String headerConfig) {
+        ReportTemplate template = getTemplateById(templateId);
+        template.updateHeaderConfig(headerConfig);
         return template;
     }
 

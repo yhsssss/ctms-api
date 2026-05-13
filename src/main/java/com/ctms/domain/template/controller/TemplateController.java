@@ -108,6 +108,16 @@ public class TemplateController {
         return ApiResponse.ok();
     }
 
+    /** 헤더 설정 업데이트 */
+    @PatchMapping("/{templateId}/header-config")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<TemplateResponse> updateHeaderConfig(
+            @PathVariable Long templateId,
+            @RequestBody UpdateHeaderConfigRequest req) {
+        return ApiResponse.ok(TemplateResponse.from(
+                templateService.updateHeaderConfig(templateId, req.headerConfig())));
+    }
+
     @GetMapping("/{templateId}/sections")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<List<SectionResponse>> getSections(@PathVariable Long templateId) {
@@ -194,6 +204,7 @@ public class TemplateController {
     public record ImportFromBankRequest(List<Long> questionBankIds) {}
     public record NewVersionRequest(Long copyFromTemplateId) {}
     public record NicknameRequest(String nickname) {}
+    public record UpdateHeaderConfigRequest(String headerConfig) {}
     public record CreateTemplateRequest(@NotNull Long studyId, @NotBlank String reportType, Long copyFromTemplateId) {}
     public record CrossStudyTemplateResponse(Long id, String studyTitle, String projectCd, int versionNo, int questionCount) {}
     public record SectionRequest(@NotBlank String sectionTitle, int orderIndex) {}
@@ -207,10 +218,11 @@ public class TemplateController {
 
     public record TemplateResponse(Long id, Long studyId, String reportType,
                                    int versionNo, String nickname, boolean isActive,
-                                   LocalDateTime updateDttm) {
+                                   LocalDateTime updateDttm, String headerConfig) {
         static TemplateResponse from(ReportTemplate t) {
             return new TemplateResponse(t.getId(), t.getStudy().getId(), t.getReportType(),
-                    t.getVersionNo(), t.getNickname(), t.isActive(), t.getUpdateDttm());
+                    t.getVersionNo(), t.getNickname(), t.isActive(), t.getUpdateDttm(),
+                    t.getHeaderConfig() != null ? t.getHeaderConfig() : TemplateService.DEFAULT_HEADER_CONFIG);
         }
     }
 
@@ -234,6 +246,7 @@ public class TemplateController {
     }
 
     public record TemplateForReportResponse(Long templateId, String reportType,
+                                            String headerConfig,
                                             List<SectionWithQuestions> sections) {
         public record SectionWithQuestions(Long id, String sectionTitle, int orderIndex,
                                            List<QuestionResponse> questions) {}
@@ -262,7 +275,9 @@ public class TemplateController {
                         unsectioned.stream().map(QuestionResponse::from).toList()));
             }
 
-            return new TemplateForReportResponse(template.getId(), template.getReportType(), sectionList);
+            return new TemplateForReportResponse(template.getId(), template.getReportType(),
+                    template.getHeaderConfig() != null ? template.getHeaderConfig() : TemplateService.DEFAULT_HEADER_CONFIG,
+                    sectionList);
         }
     }
 }

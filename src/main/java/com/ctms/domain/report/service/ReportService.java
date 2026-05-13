@@ -60,12 +60,12 @@ public class ReportService {
 
     @Transactional
     public Report saveDraft(Long reportId, LocalDate visitDate, VisitType visitType,
-                            String purpose, LocalDate nextVisitDate, Long coMonitorId,
+                            String purpose, String visitLocation, LocalDate nextVisitDate, Long coMonitorId,
                             List<AnswerInput> answers, List<AttendeeInput> attendees) {
         Report report = getById(reportId);
         User coMonitor = coMonitorId != null
                 ? userRepository.findById(coMonitorId).orElse(null) : null;
-        report.updateDraft(visitDate, visitType, purpose, nextVisitDate, coMonitor);
+        report.updateDraft(visitDate, visitType, purpose, visitLocation, nextVisitDate, coMonitor);
         saveAnswers(report, answers);
         saveAttendees(report, attendees);
         reportRepository.bumpUpdateDttm(reportId);

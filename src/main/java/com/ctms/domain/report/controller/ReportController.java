@@ -60,7 +60,7 @@ public class ReportController {
     public ApiResponse<ReportResponse> saveDraft(@PathVariable Long reportId,
                                                  @Valid @RequestBody SaveDraftRequest req) {
         Report report = reportService.saveDraft(reportId, req.visitDate(), req.visitType(),
-                req.purpose(), req.nextVisitDate(), req.coMonitorId(),
+                req.purpose(), req.visitLocation(), req.nextVisitDate(), req.coMonitorId(),
                 req.answers() != null ? req.answers().stream()
                         .map(a -> new ReportService.AnswerInput(a.questionId(), a.response(), a.answer()))
                         .toList() : List.of(),
@@ -144,7 +144,7 @@ public class ReportController {
             @NotBlank String reportType, @NotNull VisitType visitType) {}
 
     public record SaveDraftRequest(
-            LocalDate visitDate, VisitType visitType, String purpose,
+            LocalDate visitDate, VisitType visitType, String purpose, String visitLocation,
             LocalDate nextVisitDate, Long coMonitorId,
             List<AnswerInput> answers, List<AttendeeInput> attendees) {
         public record AnswerInput(Long questionId, String response, String answer) {}
@@ -162,9 +162,19 @@ public class ReportController {
     }
 
     public record ReportDetailResponse(
+            // ── Core ──────────────────────────────────────────────────────
             Long id, Long studyId, String studyTitle, Long siteId, String siteName,
-            String reportType, Integer versionNo, String status, String visitType,
-            String visitDate, String purpose, String nextVisitDate, Long coMonitorId,
+            String reportType, Integer versionNo, String status,
+            // ── Study Information (header) ─────────────────────────────
+            String client, String protocolNo, String projectCd,
+            String drug, String indication, String studyPopulation,
+            // ── Investigator Information (header) ──────────────────────
+            String piName, String siteNo, String siteAddress,
+            // ── Trip Information ───────────────────────────────────────
+            String visitType, String visitDate, String visitLocation,
+            String monitorName, Long coMonitorId, String coMonitorName,
+            // ── Other ─────────────────────────────────────────────────
+            String purpose, String nextVisitDate,
             List<AnswerDto> answers, List<AttendeeDto> attendees) {
 
         public record AnswerDto(Long questionId, String response, String answer) {}
@@ -172,6 +182,7 @@ public class ReportController {
 
         static ReportDetailResponse from(Report r, List<ReportAnswer> answers, List<ReportAttendee> attendees) {
             return new ReportDetailResponse(
+                    // Core
                     r.getId(),
                     r.getStudy().getId(),
                     r.getStudy().getTitle(),
@@ -180,11 +191,27 @@ public class ReportController {
                     r.getReportType(),
                     r.getVersionNo(),
                     r.getStatus().name(),
+                    // Study Information
+                    r.getStudy().getSponsor(),
+                    r.getStudy().getProtocolNo(),
+                    r.getStudy().getProjectCd(),
+                    r.getStudy().getDrug(),
+                    r.getStudy().getIndication(),
+                    r.getStudy().getStudyPopulation(),
+                    // Investigator Information
+                    r.getSite().getPiName(),
+                    r.getSite().getSiteCd(),
+                    r.getSite().getSiteAddress(),
+                    // Trip Information
                     r.getVisitType() != null ? r.getVisitType().name() : null,
                     r.getVisitDate() != null ? r.getVisitDate().toString() : null,
+                    r.getVisitLocation(),
+                    r.getCra().getName(),
+                    r.getCoMonitor() != null ? r.getCoMonitor().getId() : null,
+                    r.getCoMonitor() != null ? r.getCoMonitor().getName() : null,
+                    // Other
                     r.getPurpose(),
                     r.getNextVisitDate() != null ? r.getNextVisitDate().toString() : null,
-                    r.getCoMonitor() != null ? r.getCoMonitor().getId() : null,
                     answers.stream().map(a -> new AnswerDto(
                             a.getQuestion().getId(), a.getResponse(), a.getAnswer())).toList(),
                     attendees.stream().map(a -> new AttendeeDto(
