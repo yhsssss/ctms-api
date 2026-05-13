@@ -41,7 +41,13 @@ public class SecurityConfig {
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/studies/**").hasAnyRole("ADMIN", "PM")
                 .requestMatchers(HttpMethod.PUT, "/api/studies/**").hasAnyRole("ADMIN", "PM")
-                .requestMatchers("/api/templates/**").hasAnyRole("ADMIN", "PM")
+                .requestMatchers("/api/question-bank/**").hasAnyRole("ADMIN", "PM")
+                // CRA는 for-report(GET)만 접근 허용, 나머지 템플릿 편집은 ADMIN/PM만
+                .requestMatchers(HttpMethod.GET, "/api/templates/for-report").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/templates/**").hasAnyRole("ADMIN", "PM")
+                .requestMatchers(HttpMethod.PUT, "/api/templates/**").hasAnyRole("ADMIN", "PM")
+                .requestMatchers(HttpMethod.DELETE, "/api/templates/**").hasAnyRole("ADMIN", "PM")
+                .requestMatchers(HttpMethod.GET, "/api/templates/**").hasAnyRole("ADMIN", "PM")
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
