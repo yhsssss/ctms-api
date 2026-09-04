@@ -15,6 +15,65 @@ Backend API for the Clinical Trial Management System (CTMS).
 | Deployment | Docker / Docker Compose |
 
 ---
+# CTMS — Deployment Requirements
+ 
+> One-page reference for server setup. For questions not covered here, contact Sunny (Heesun Yoon).
+ 
+## Overview
+ 
+| Component | Tech | Deployment |
+|---|---|---|
+| Frontend | Next.js 14 (TypeScript) | Docker container |
+| Backend API | Java 21 / Spring Boot 3.3 | Docker container |
+| Database | MySQL 8.4 | Docker container (persistent volume) |
+ 
+All services are orchestrated with **Docker Compose** (`docker-compose.yml` in repo root).
+ 
+## Server Prerequisites
+ 
+- Docker Engine 24+ and Docker Compose v2
+- Git (to pull the repo) or access to a container registry if we push images
+- Recommended resources: **4 vCPU / 8 GB RAM / 50+ GB disk**
+  - Note: the backend image includes **Playwright + headless Chromium** for PDF generation. This adds ~1 GB to the image size and spikes memory during PDF rendering — please don't undersize RAM.
+## Network / Ports
+ 
+| Port | Service | Exposure |
+|---|---|---|
+| 3000 | Next.js frontend | Internal only — behind reverse proxy |
+| 8080 | Spring Boot API | Internal only — behind reverse proxy |
+| 3306 | MySQL | **Never exposed externally.** Docker network only |
+ 
+**Requested from server admin:**
+- Reverse proxy (Nginx or equivalent) routing:
+  - `/` → `localhost:3000`
+  - `/api` → `localhost:8080`
+- HTTPS certificate (Let's Encrypt is fine) on the chosen hostname
+- Hostname / internal DNS entry for the app — TBD, please advise what's available
+- Firewall: only 443 (and 80 for cert renewal) open externally
+## Environment Variables & Secrets
+ 
+Secrets are **not** in the Git repo. I will hand over a `.env` file through a secure channel (not Slack plaintext). Required variables:
+ 
+```
+# Database
+MYSQL_ROOT_PASSWORD=
+MYSQL_DATABASE=ctms
+MYSQL_USER=
+MYSQL_PASSWORD=
+ 
+# Backend
+SPRING_DATASOURCE_URL=jdbc:mysql://db:3306/ctms
+SPRING_DATASOURCE_USERNAME=
+SPRING_DATASOURCE_PASSWORD=
+JWT_SECRET=
+JWT_EXPIRATION_MS=
+ 
+# Frontend
+NEXT_PUBLIC_API_BASE_URL=
+```
+ 
+`.env` should live next to `docker-compose.yml` with permissions `600`.
+---
 
 ## Getting Started
 
