@@ -16,8 +16,10 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
 
     List<Report> findByStatusOrderByCreateDttmDesc(ReportStatus status);
 
-    @Query("SELECT MAX(r.versionNo) FROM Report r WHERE r.site.id = :siteId AND r.reportType = :reportType")
-    Optional<Integer> findMaxVersionNo(@Param("siteId") Long siteId, @Param("reportType") String reportType);
+    @Query("SELECT MAX(r.versionNo) FROM Report r "
+            + "WHERE r.study.id = :studyId AND r.site.id = :siteId AND r.reportType = :reportType")
+    Optional<Integer> findMaxVersionNo(@Param("studyId") Long studyId, @Param("siteId") Long siteId,
+                                       @Param("reportType") String reportType);
 
     @Query("SELECT r FROM Report r JOIN FETCH r.study JOIN FETCH r.site JOIN FETCH r.cra LEFT JOIN FETCH r.coMonitor WHERE r.id = :id")
     Optional<Report> findByIdWithRelations(@Param("id") Long id);

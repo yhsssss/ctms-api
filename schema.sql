@@ -26,13 +26,15 @@ CREATE TABLE `study` (
     `drug`             VARCHAR(200)    NULL                          COMMENT '약물명 또는 코드',
     `indication`       VARCHAR(500)    NULL                          COMMENT '적응증',
     `study_population` VARCHAR(50)     NULL                          COMMENT 'healthy / non-healthy',
+    `comments`         TEXT            NULL                          COMMENT '코멘트',
     `status`           VARCHAR(20)     NOT NULL DEFAULT 'active'     COMMENT 'active / closed',
     `create_dttm`      DATETIME(6)     NOT NULL,
     `update_dttm`      DATETIME(6)     NULL,
     `create_user_id`   BIGINT          NULL,
     `update_user_id`   BIGINT          NULL,
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_study_protocol_no` (`protocol_no`)
+    UNIQUE KEY `uk_study_protocol_no` (`protocol_no`),
+    UNIQUE KEY `uk_study_project_cd` (`project_cd`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='스터디';
 
 CREATE TABLE `study_member` (
@@ -62,11 +64,12 @@ CREATE TABLE `study_site` (
 
 CREATE TABLE `site` (
     `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
-    `site_cd`          VARCHAR(100)    NOT NULL                      COMMENT '기관 코드',
+    `site_cd`          VARCHAR(100)    NULL                          COMMENT '기관 코드 (정식 전환 시 부여)',
     `site_name`        VARCHAR(300)    NOT NULL                      COMMENT '기관명',
     `site_address`     VARCHAR(500)    NULL                          COMMENT '기관 주소',
     `pi_name`          VARCHAR(100)    NULL                          COMMENT 'PI 이름',
-    `status`           VARCHAR(20)     NOT NULL DEFAULT 'active'     COMMENT 'active / closed',
+    `stage`            VARCHAR(20)     NOT NULL DEFAULT 'CANDIDATE'  COMMENT 'CANDIDATE / OFFICIAL',
+    `status`           VARCHAR(20)     NOT NULL DEFAULT 'active'     COMMENT 'active / inactive',
     `create_dttm`      DATETIME(6)     NOT NULL,
     `update_dttm`      DATETIME(6)     NULL,
     `create_user_id`   BIGINT          NULL,
@@ -145,7 +148,7 @@ CREATE TABLE `report` (
     `create_user_id`   BIGINT          NULL,
     `update_user_id`   BIGINT          NULL,
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_report_version` (`site_id`, `report_type`, `version_no`),
+    UNIQUE KEY `uk_report_version` (`site_id`, `study_id`, `report_type`, `version_no`),
     CONSTRAINT `fk_report_study`      FOREIGN KEY (`study_id`)      REFERENCES `study` (`id`),
     CONSTRAINT `fk_report_site`       FOREIGN KEY (`site_id`)       REFERENCES `site`  (`id`),
     CONSTRAINT `fk_report_cra`        FOREIGN KEY (`cra_id`)        REFERENCES `user`  (`id`),

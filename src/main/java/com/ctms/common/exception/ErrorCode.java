@@ -21,7 +21,7 @@ public enum ErrorCode {
     STUDY_PROTOCOL_NO_DUPLICATE(HttpStatus.CONFLICT, "Protocol number is already in use"),
     STUDY_PROJECT_CD_DUPLICATE(HttpStatus.CONFLICT, "Project code is already in use"),
     MEMBER_ALREADY_ASSIGNED(HttpStatus.CONFLICT, "Member is already assigned"),
-    SITE_NOT_ASSIGNED(HttpStatus.NOT_FOUND, "Site is not assigned to this study"),
+    SITE_NOT_ASSIGNED(HttpStatus.CONFLICT, "This site is not assigned to the selected study"),
 
     // Site
     SITE_NOT_FOUND(HttpStatus.NOT_FOUND, "Site not found"),
@@ -29,6 +29,12 @@ public enum ErrorCode {
     SITE_ALREADY_ASSIGNED(HttpStatus.CONFLICT, "Site is already assigned to another study"),
     SITE_HAS_REPORTS(HttpStatus.CONFLICT, "Cannot delete: this site has reports. Delete all reports first."),
     SITE_ASSIGNED_TO_STUDY(HttpStatus.CONFLICT, "Cannot delete: this site is assigned to a study. Unassign it first."),
+    SITE_HAS_ASSIGNED_STUDIES(HttpStatus.CONFLICT, "Cannot deactivate: this site is assigned to a study. Unassign it first."),
+    SITE_IS_INACTIVE(HttpStatus.CONFLICT, "Cannot assign: this site is inactive. Activate it first."),
+    SITE_STATUS_INVALID(HttpStatus.BAD_REQUEST, "Status must be either 'active' or 'inactive'"),
+    SITE_ALREADY_OFFICIAL(HttpStatus.CONFLICT, "This site is already an official site"),
+    SITE_NOT_OFFICIAL(HttpStatus.CONFLICT, "Cannot create a report: this site is still a candidate"),
+    SITE_CD_INVALID(HttpStatus.BAD_REQUEST, "Site code format is invalid"),
 
     // Study (delete)
     STUDY_HAS_SITES(HttpStatus.CONFLICT, "Cannot delete: this study has assigned sites. Remove all sites first."),

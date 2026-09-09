@@ -9,6 +9,7 @@ import com.ctms.domain.site.entity.Site;
 import com.ctms.domain.site.repository.SiteRepository;
 import com.ctms.domain.study.entity.Study;
 import com.ctms.domain.study.repository.StudyRepository;
+import com.ctms.domain.study.repository.StudySiteRepository;
 import com.ctms.domain.template.entity.TemplateQuestion;
 import com.ctms.domain.template.repository.TemplateQuestionRepository;
 import com.ctms.domain.user.entity.User;
@@ -32,6 +33,7 @@ public class ReportService {
     private final ReportAttachmentRepository attachmentRepository;
     private final ReportMapper reportMapper;
     private final StudyRepository studyRepository;
+    private final StudySiteRepository studySiteRepository;
     private final SiteRepository siteRepository;
     private final UserRepository userRepository;
     private final TemplateQuestionRepository questionRepository;
@@ -46,8 +48,14 @@ public class ReportService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.SITE_NOT_FOUND));
         User cra = userRepository.findById(craId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        if (!studySiteRepository.existsByStudyIdAndSiteId(studyId, siteId)) {
+            throw new BusinessException(ErrorCode.SITE_NOT_ASSIGNED);
+        }
+        if (!site.isOfficial()) {
+            throw new BusinessException(ErrorCode.SITE_NOT_OFFICIAL);
+        }
 
-        int nextVersion = reportRepository.findMaxVersionNo(siteId, reportType).orElse(0) + 1;
+        int nextVersion = reportRepository.findMaxVersionNo(studyId, siteId, reportType).orElse(0) + 1;
 
         Report report = Report.builder()
                 .study(study).site(site).cra(cra)

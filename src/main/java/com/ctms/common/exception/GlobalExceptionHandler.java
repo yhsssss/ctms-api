@@ -47,8 +47,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleDataIntegrity(DataIntegrityViolationException e) {
         log.warn("DataIntegrityViolationException: {}", e.getMessage());
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(ApiResponse.fail("Cannot delete: this record is referenced by other data. Remove all dependencies first."));
+        String root = e.getMostSpecificCause().getMessage();
+        String message = (root != null && root.contains("Duplicate entry"))
+                ? "This value is already in use. Please try again."
+                : "Cannot delete: this record is referenced by other data. Remove all dependencies first.";
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.fail(message));
     }
 
     @ExceptionHandler(Exception.class)

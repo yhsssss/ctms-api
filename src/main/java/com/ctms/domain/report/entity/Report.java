@@ -15,7 +15,7 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "report",
         uniqueConstraints = @UniqueConstraint(name = "uk_report_version",
-                columnNames = {"site_id", "report_type", "version_no"}))
+                columnNames = {"site_id", "study_id", "report_type", "version_no"}))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Builder
