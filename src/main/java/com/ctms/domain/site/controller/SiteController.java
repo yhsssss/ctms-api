@@ -31,7 +31,7 @@ public class SiteController {
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<SiteResponse> create(@Valid @RequestBody SiteRequest request) {
-        Site site = siteService.createSite(request.siteCd(), request.siteName(),
+        Site site = siteService.createSite(request.siteName(),
                 request.siteAddress(), request.piName());
         return ApiResponse.ok(SiteResponse.from(site));
     }
@@ -45,6 +45,27 @@ public class SiteController {
         return ApiResponse.ok(SiteResponse.from(site));
     }
 
+    @GetMapping("/next-code")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<NextCodeResponse> nextCode() {
+        return ApiResponse.ok(new NextCodeResponse(siteService.suggestNextSiteCd()));
+    }
+
+    @PatchMapping("/{siteId}/promote")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<SiteResponse> promote(@PathVariable Long siteId,
+                                             @RequestBody(required = false) PromoteRequest request) {
+        String siteCd = request == null ? null : request.siteCd();
+        return ApiResponse.ok(SiteResponse.from(siteService.promote(siteId, siteCd)));
+    }
+
+    @PatchMapping("/{siteId}/status")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<SiteResponse> changeStatus(@PathVariable Long siteId,
+                                                  @Valid @RequestBody StatusRequest request) {
+        return ApiResponse.ok(SiteResponse.from(siteService.changeStatus(siteId, request.status())));
+    }
+
     @DeleteMapping("/{siteId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<Void> delete(@PathVariable Long siteId) {
@@ -52,14 +73,20 @@ public class SiteController {
         return ApiResponse.ok();
     }
 
-    public record SiteRequest(@NotBlank String siteCd, @NotBlank String siteName,
+    public record SiteRequest(@NotBlank String siteName,
                               String siteAddress, String piName) {}
 
+    public record PromoteRequest(String siteCd) {}
+
+    public record NextCodeResponse(String siteCd) {}
+
+    public record StatusRequest(@NotBlank String status) {}
+
     public record SiteResponse(Long id, String siteCd, String siteName,
-                               String siteAddress, String piName, String status) {
+                               String siteAddress, String piName, String stage, String status) {
         static SiteResponse from(Site s) {
             return new SiteResponse(s.getId(), s.getSiteCd(), s.getSiteName(),
-                    s.getSiteAddress(), s.getPiName(), s.getStatus());
+                    s.getSiteAddress(), s.getPiName(), s.getStage(), s.getStatus());
         }
     }
 }

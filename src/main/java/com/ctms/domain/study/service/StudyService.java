@@ -117,6 +117,9 @@ public class StudyService {
         Study study = getById(studyId);
         Site site = siteRepository.findById(siteId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.SITE_NOT_FOUND));
+        if (!site.isActive()) {
+            throw new BusinessException(ErrorCode.SITE_IS_INACTIVE);
+        }
         studySiteRepository.save(StudySite.of(study, site));
     }
 

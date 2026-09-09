@@ -131,9 +131,11 @@ public class StudyController {
         }
     }
 
-    public record SiteResponse(Long id, String siteCd, String siteName, String piName) {
+    public record SiteResponse(Long id, String siteCd, String siteName, String siteAddress,
+                               String piName, String stage, String status) {
         static SiteResponse from(Site s) {
-            return new SiteResponse(s.getId(), s.getSiteCd(), s.getSiteName(), s.getPiName());
+            return new SiteResponse(s.getId(), s.getSiteCd(), s.getSiteName(), s.getSiteAddress(),
+                    s.getPiName(), s.getStage(), s.getStatus());
         }
     }
 }
