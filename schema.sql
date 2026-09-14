@@ -6,7 +6,10 @@ CREATE TABLE `user` (
     `name`             VARCHAR(100)    NOT NULL                      COMMENT '사용자명',
     `email`            VARCHAR(255)    NOT NULL                      COMMENT '이메일 (로그인 ID)',
     `password_hash`    VARCHAR(255)    NOT NULL                      COMMENT '비밀번호 해시',
-    `role`             VARCHAR(10)     NOT NULL                      COMMENT 'ADMIN / PM / CRA',
+    `role`             VARCHAR(10)     NULL                          COMMENT 'CTMS 업무 역할 ADMIN / PM / CRA / DM. 관리자가 직접 지정하며 미지정 가능',
+    `portal_user_id`   BIGINT          NULL                          COMMENT 'portal 사용자 ID (대조용)',
+    `portal_role`      VARCHAR(50)     NULL                          COMMENT 'portal 역할 Administrator / System Administrator / User',
+    `job_title`        VARCHAR(100)    NULL                          COMMENT '직함 (portal)',
     `sig_image_path`   VARCHAR(500)    NULL                          COMMENT 'PM 서명 이미지 경로',
     `is_active`        TINYINT(1)      NOT NULL DEFAULT 1            COMMENT '활성 여부',
     `create_dttm`      DATETIME(6)     NOT NULL                      COMMENT '생성일시',
@@ -14,7 +17,8 @@ CREATE TABLE `user` (
     `create_user_id`   BIGINT          NULL                          COMMENT '생성자 ID',
     `update_user_id`   BIGINT          NULL                          COMMENT '수정자 ID',
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_user_email` (`email`)
+    UNIQUE KEY `uk_user_email` (`email`),
+    UNIQUE KEY `uk_user_portal_id` (`portal_user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='사용자';
 
 CREATE TABLE `study` (

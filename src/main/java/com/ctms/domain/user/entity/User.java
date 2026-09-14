@@ -25,9 +25,21 @@ public class User extends BaseEntity {
     @Column(nullable = false, length = 100)
     private String name;
 
+    /** CTMS 업무 역할. portal 에서 넘어온 직후에는 비어 있고 관리자가 지정 */
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 10)
+    @Column(length = 10)
     private Role role;
+
+    /** portal 사용자 ID. 자체 생성 계정은 null */
+    @Column(name = "portal_user_id", unique = true)
+    private Long portalUserId;
+
+    /** portal 역할 — Administrator / System Administrator / User  */
+    @Column(name = "portal_role", length = 50)
+    private String portalRole;
+
+    @Column(name = "job_title", length = 100)
+    private String jobTitle;
 
     @Column(name = "sig_image_path", length = 500)
     private String sigImagePath;
@@ -38,7 +50,13 @@ public class User extends BaseEntity {
 
     public void updateProfile(String name, Role role) {
         this.name = name;
-        this.role = role;
+        this.role = role;   // null = 역할 미지정
+    }
+
+    public void syncFromPortal(String name, String portalRole, String jobTitle) {
+        this.name = name;
+        this.portalRole = portalRole;
+        this.jobTitle = jobTitle;
     }
 
     public void updatePassword(String encodedPassword) {

@@ -57,7 +57,7 @@ public class UserController {
     @GetMapping("/admin/users")
     @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<List<UserResponse>> getUsersByRole(@RequestParam(required = false) Role role) {
-        List<User> users = role != null ? userService.getUsersByRole(role) : List.of();
+        List<User> users = role != null ? userService.getUsersByRole(role) : userService.getAll();
         return ApiResponse.ok(users.stream().map(UserResponse::from).toList());
     }
 
@@ -85,17 +85,20 @@ public class UserController {
         return ApiResponse.ok();
     }
 
+    /** role 은 null 허용 */
     public record CreateUserRequest(
             @Email @NotBlank String email,
             @NotBlank String password,
             @NotBlank String name,
-            @NotNull Role role) {}
+            Role role) {}
 
-    public record UpdateUserRequest(@NotBlank String name, @NotNull Role role) {}
+    public record UpdateUserRequest(@NotBlank String name, Role role) {}
 
-    public record UserResponse(Long id, String email, String name, Role role, boolean isActive) {
+    public record UserResponse(Long id, String email, String name, Role role,
+                               String portalRole, String jobTitle, boolean isActive) {
         static UserResponse from(User u) {
-            return new UserResponse(u.getId(), u.getEmail(), u.getName(), u.getRole(), u.isActive());
+            return new UserResponse(u.getId(), u.getEmail(), u.getName(), u.getRole(),
+                    u.getPortalRole(), u.getJobTitle(), u.isActive());
         }
     }
 }

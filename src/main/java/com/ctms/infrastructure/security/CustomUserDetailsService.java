@@ -32,6 +32,6 @@ public class CustomUserDetailsService implements UserDetailsService {
 
     private UserPrincipal toUserPrincipal(User user) {
         return new UserPrincipal(user.getId(), user.getEmail(), user.getPassword(),
-                user.getRole(), user.isActive());
+                user.getRole(), user.getPortalRole(), user.isActive());
     }
 }

@@ -32,6 +32,10 @@ jwt:
   secret: ${JWT_SECRET}
   expiration-ms: ${JWT_EXPIRATION_MS:86400000}
 
+portal:
+  # 외부 portal 연동 스위치. 구현체가 준비되면 true 로 바꾼다
+  enabled: ${PORTAL_ENABLED:false}
+
 storage:
   local:
     base-path: ${STORAGE_LOCAL_BASE_PATH:./uploads}

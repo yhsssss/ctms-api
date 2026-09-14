@@ -1,5 +1,5 @@
 package com.ctms.domain.user.entity;
 
 public enum Role {
-    ADMIN, PM, CRA
+    ADMIN, PM, CRA, DM
 }

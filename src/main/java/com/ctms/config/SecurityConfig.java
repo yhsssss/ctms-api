@@ -48,7 +48,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/templates/**").hasAnyRole("ADMIN", "PM")
                 .requestMatchers(HttpMethod.DELETE, "/api/templates/**").hasAnyRole("ADMIN", "PM")
                 .requestMatchers(HttpMethod.GET, "/api/templates/**").hasAnyRole("ADMIN", "PM")
-                .anyRequest().authenticated()
+                // 본인 정보는 역할이 없어도 조회 가능 - (역할 미지정 안내용)
+                .requestMatchers(HttpMethod.GET, "/api/users/me").authenticated()
+                // 그 외에는 CTMS 역할이 지정된 사용자만 — portal 에서 갓 들어온 미지정 사용자 차단
+                .anyRequest().hasAnyRole("ADMIN", "PM", "CRA", "DM")
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
