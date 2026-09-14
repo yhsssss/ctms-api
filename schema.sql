@@ -24,7 +24,6 @@ CREATE TABLE `study` (
     `sponsor`          VARCHAR(200)    NOT NULL                      COMMENT '스폰서',
     `project_cd`       VARCHAR(100)    NULL                          COMMENT '내부 프로젝트 코드',
     `drug`             VARCHAR(200)    NULL                          COMMENT '약물명 또는 코드',
-    `indication`       VARCHAR(500)    NULL                          COMMENT '적응증',
     `study_population` VARCHAR(50)     NULL                          COMMENT 'healthy / non-healthy',
     `comments`         TEXT            NULL                          COMMENT '코멘트',
     `status`           VARCHAR(20)     NOT NULL DEFAULT 'active'     COMMENT 'active / closed',
@@ -54,12 +53,17 @@ CREATE TABLE `study_site` (
     `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
     `study_id`         BIGINT          NOT NULL                      COMMENT '스터디 FK',
     `site_id`          BIGINT          NOT NULL                      COMMENT '사이트 FK',
+    `assigned_cra_id`  BIGINT          NULL                          COMMENT '담당 CRA FK (사이트당 1명, CRA는 여러 사이트 담당 가능)',
     `create_dttm`      DATETIME(6)     NOT NULL,
+    `update_dttm`      DATETIME(6)     NULL,
     `create_user_id`   BIGINT          NULL,
+    `update_user_id`   BIGINT          NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_study_site` (`study_id`, `site_id`),
-    CONSTRAINT `fk_ss_study` FOREIGN KEY (`study_id`) REFERENCES `study` (`id`),
-    CONSTRAINT `fk_ss_site`  FOREIGN KEY (`site_id`)  REFERENCES `site`  (`id`)
+    KEY `idx_ss_assigned_cra` (`assigned_cra_id`),
+    CONSTRAINT `fk_ss_study` FOREIGN KEY (`study_id`)        REFERENCES `study` (`id`),
+    CONSTRAINT `fk_ss_site`  FOREIGN KEY (`site_id`)         REFERENCES `site`  (`id`),
+    CONSTRAINT `fk_ss_cra`   FOREIGN KEY (`assigned_cra_id`) REFERENCES `user`  (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='스터디-사이트 배정';
 
 CREATE TABLE `site` (
@@ -136,7 +140,8 @@ CREATE TABLE `report` (
     `version_no`       INT             NOT NULL DEFAULT 1            COMMENT '버전 번호',
     `visit_type`       VARCHAR(20)     NOT NULL                      COMMENT 'on-site / remote',
     `status`           VARCHAR(30)     NOT NULL DEFAULT 'draft',
-    `visit_date`       DATE            NULL,
+    `visit_date`       DATE            NULL                          COMMENT '방문일 (기간이면 시작일)',
+    `visit_end_date`   DATE            NULL                          COMMENT '방문 종료일. NULL이면 단일 날짜',
     `purpose`          TEXT            NULL                          COMMENT '방문 목적',
     `visit_location`   VARCHAR(500)    NULL                          COMMENT '방문 장소',
     `next_visit_date`  DATE            NULL                          COMMENT '다음 방문 예정일',

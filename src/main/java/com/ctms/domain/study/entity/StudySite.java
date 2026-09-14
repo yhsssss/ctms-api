@@ -1,7 +1,8 @@
 package com.ctms.domain.study.entity;
 
-import com.ctms.common.BaseCreateOnlyEntity;
+import com.ctms.common.BaseEntity;
 import com.ctms.domain.site.entity.Site;
+import com.ctms.domain.user.entity.User;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -10,7 +11,7 @@ import lombok.*;
         uniqueConstraints = @UniqueConstraint(name = "uk_study_site", columnNames = {"study_id", "site_id"}))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class StudySite extends BaseCreateOnlyEntity {
+public class StudySite extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -24,10 +25,19 @@ public class StudySite extends BaseCreateOnlyEntity {
     @JoinColumn(name = "site_id", nullable = false)
     private Site site;
 
-    public static StudySite of(Study study, Site site) {
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "assigned_cra_id")
+    private User assignedCra;
+
+    public static StudySite of(Study study, Site site, User assignedCra) {
         StudySite ss = new StudySite();
-        ss.study = study;
-        ss.site  = site;
+        ss.study       = study;
+        ss.site        = site;
+        ss.assignedCra = assignedCra;
         return ss;
+    }
+
+    public void assignCra(User cra) {
+        this.assignedCra = cra;
     }
 }

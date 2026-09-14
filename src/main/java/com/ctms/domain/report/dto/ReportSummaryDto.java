@@ -17,6 +17,7 @@ public class ReportSummaryDto {
     private String reportType;
     private Integer versionNo;
     private LocalDate visitDate;
+    private LocalDate visitEndDate;
     private String visitType;
     private String status;
     private String craName;

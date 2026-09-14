@@ -22,7 +22,7 @@ import java.util.Map;
 public class TemplateService {
 
     public static final String DEFAULT_HEADER_CONFIG =
-        "{\"studyInfo\":{\"client\":true,\"protocolNo\":true,\"projectCd\":true,\"drug\":true,\"indication\":true,\"studyPopulation\":true}," +
+        "{\"studyInfo\":{\"client\":true,\"protocolNo\":true,\"projectCd\":true,\"drug\":true,\"studyPopulation\":true}," +
         "\"siteInfo\":{\"piName\":true,\"siteName\":true,\"siteNo\":true,\"siteAddress\":true}," +
         "\"tripInfo\":{\"dateOfVisit\":true,\"typeOfVisit\":true,\"monitor\":true,\"coMonitor\":true,\"visitLocation\":true,\"visitAttendees\":true,\"sitePersonnel\":true}}";
 

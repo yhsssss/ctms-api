@@ -58,29 +58,34 @@ public class ReportController {
     @PutMapping("/{reportId}/draft")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
     public ApiResponse<ReportResponse> saveDraft(@PathVariable Long reportId,
-                                                 @Valid @RequestBody SaveDraftRequest req) {
-        Report report = reportService.saveDraft(reportId, req.visitDate(), req.visitType(),
+                                                 @Valid @RequestBody SaveDraftRequest req,
+                                                 @AuthenticationPrincipal UserPrincipal principal) {
+        Report report = reportService.saveDraft(reportId, req.visitDate(), req.visitEndDate(),
+                req.visitType(),
                 req.purpose(), req.visitLocation(), req.nextVisitDate(), req.coMonitorId(),
                 req.answers() != null ? req.answers().stream()
                         .map(a -> new ReportService.AnswerInput(a.questionId(), a.response(), a.answer()))
                         .toList() : List.of(),
                 req.attendees() != null ? req.attendees().stream()
                         .map(a -> new ReportService.AttendeeInput(a.organization(), a.name(), a.title()))
-                        .toList() : List.of());
+                        .toList() : List.of(),
+                principal.getId());
         return ApiResponse.ok(ReportResponse.from(report));
     }
 
     @DeleteMapping("/{reportId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
-    public ApiResponse<Void> delete(@PathVariable Long reportId) {
-        reportService.delete(reportId);
+    public ApiResponse<Void> delete(@PathVariable Long reportId,
+                                   @AuthenticationPrincipal UserPrincipal principal) {
+        reportService.delete(reportId, principal.getId());
         return ApiResponse.ok();
     }
 
     @PostMapping("/{reportId}/submit")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
-    public ApiResponse<Void> submit(@PathVariable Long reportId) {
-        reportService.submit(reportId);
+    public ApiResponse<Void> submit(@PathVariable Long reportId,
+                                   @AuthenticationPrincipal UserPrincipal principal) {
+        reportService.submit(reportId, principal.getId());
         return ApiResponse.ok();
     }
 
@@ -144,7 +149,8 @@ public class ReportController {
             @NotBlank String reportType, @NotNull VisitType visitType) {}
 
     public record SaveDraftRequest(
-            LocalDate visitDate, VisitType visitType, String purpose, String visitLocation,
+            LocalDate visitDate, LocalDate visitEndDate,
+            VisitType visitType, String purpose, String visitLocation,
             LocalDate nextVisitDate, Long coMonitorId,
             List<AnswerInput> answers, List<AttendeeInput> attendees) {
         public record AnswerInput(Long questionId, String response, String answer) {}
@@ -167,11 +173,11 @@ public class ReportController {
             String reportType, Integer versionNo, String status,
             // ── Study Information (header) ─────────────────────────────
             String client, String protocolNo, String projectCd,
-            String drug, String indication, String studyPopulation,
+            String drug, String studyPopulation,
             // ── Investigator Information (header) ──────────────────────
             String piName, String siteNo, String siteAddress,
             // ── Trip Information ───────────────────────────────────────
-            String visitType, String visitDate, String visitLocation,
+            String visitType, String visitDate, String visitEndDate, String visitLocation,
             String monitorName, Long coMonitorId, String coMonitorName,
             // ── Other ─────────────────────────────────────────────────
             String purpose, String nextVisitDate,
@@ -196,7 +202,6 @@ public class ReportController {
                     r.getStudy().getProtocolNo(),
                     r.getStudy().getProjectCd(),
                     r.getStudy().getDrug(),
-                    r.getStudy().getIndication(),
                     r.getStudy().getStudyPopulation(),
                     // Investigator Information
                     r.getSite().getPiName(),
@@ -205,6 +210,7 @@ public class ReportController {
                     // Trip Information
                     r.getVisitType() != null ? r.getVisitType().name() : null,
                     r.getVisitDate() != null ? r.getVisitDate().toString() : null,
+                    r.getVisitEndDate() != null ? r.getVisitEndDate().toString() : null,
                     r.getVisitLocation(),
                     r.getCra().getName(),
                     r.getCoMonitor() != null ? r.getCoMonitor().getId() : null,

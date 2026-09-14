@@ -121,7 +121,6 @@ public class ReviewService {
               <tr><td class="label">Sponsor</td><td>%s</td></tr>
               <tr><td class="label">Project Code</td><td>%s</td></tr>
               <tr><td class="label">Drug</td><td>%s</td></tr>
-              <tr><td class="label">Indication</td><td>%s</td></tr>
               <tr><td class="label">Protocol No.</td><td>%s</td></tr>
               <tr><td class="label">Study Population</td><td>%s</td></tr>
             </table>
@@ -147,11 +146,20 @@ public class ReviewService {
             </html>
             """.formatted(
                 study.getSponsor(), study.getProjectCd(), study.getDrug(),
-                study.getIndication(), study.getProtocolNo(), study.getStudyPopulation(),
+                study.getProtocolNo(), study.getStudyPopulation(),
                 site.getPiName(), site.getSiteAddress(),
-                report.getVisitDate(), report.getVisitType(), report.getPurpose(),
+                formatVisitDate(report), report.getVisitType(), report.getPurpose(),
                 report.getApprovedAt(),
                 sigBase64.isEmpty() ? "" : "<img src=\"" + sigBase64 + "\" />"
         );
     }
+
+    /** 방문일 표기 — 종료일이 있으면 기간으로 */
+    private String formatVisitDate(Report report) {
+        if (report.getVisitDate() == null) return "";
+        return report.getVisitEndDate() == null
+                ? report.getVisitDate().toString()
+                : report.getVisitDate() + " ~ " + report.getVisitEndDate();
+    }
+
 }

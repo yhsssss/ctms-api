@@ -65,6 +65,10 @@ public class Report extends BaseEntity {
     @Column(name = "visit_date")
     private LocalDate visitDate;
 
+    /** 방문 종료일 - NULL이면 단일 날짜 방문 */
+    @Column(name = "visit_end_date")
+    private LocalDate visitEndDate;
+
     @Column(columnDefinition = "TEXT")
     private String purpose;
 
@@ -109,10 +113,13 @@ public class Report extends BaseEntity {
         this.submittedAt = LocalDateTime.now();
     }
 
-    public void updateDraft(LocalDate visitDate, VisitType visitType, String purpose,
-                            String visitLocation, LocalDate nextVisitDate, User coMonitor) {
+    public void updateDraft(LocalDate visitDate, LocalDate visitEndDate, VisitType visitType,
+                            String purpose, String visitLocation, LocalDate nextVisitDate,
+                            User coMonitor) {
         requireStatus(ReportStatus.DRAFT);
         if (visitDate != null)     this.visitDate = visitDate;
+        // 기간 → 단일 날짜로 되돌릴 수 있어야 하므로 null 을 '지우기'로 받는다
+        this.visitEndDate = visitEndDate;
         if (visitType != null)     this.visitType = visitType;
         if (purpose != null)       this.purpose = purpose;
         this.visitLocation = visitLocation;   // null = clear is intentional

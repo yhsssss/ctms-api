@@ -22,6 +22,8 @@ public enum ErrorCode {
     STUDY_PROJECT_CD_DUPLICATE(HttpStatus.CONFLICT, "Project code is already in use"),
     MEMBER_ALREADY_ASSIGNED(HttpStatus.CONFLICT, "Member is already assigned"),
     SITE_NOT_ASSIGNED(HttpStatus.CONFLICT, "This site is not assigned to the selected study"),
+    CRA_NOT_STUDY_MEMBER(HttpStatus.BAD_REQUEST, "Cannot assign: this CRA is not a member of the study"),
+    CRA_HAS_ASSIGNED_SITES(HttpStatus.CONFLICT, "Cannot remove: this CRA is assigned to sites in this study. Reassign those sites first."),
 
     // Site
     SITE_NOT_FOUND(HttpStatus.NOT_FOUND, "Site not found"),
@@ -54,6 +56,9 @@ public enum ErrorCode {
     REPORT_NOT_FOUND(HttpStatus.NOT_FOUND, "Report not found"),
     REPORT_STATUS_INVALID(HttpStatus.BAD_REQUEST, "This action is not allowed in the current report status"),
     REPORT_NOT_APPROVED(HttpStatus.BAD_REQUEST, "Only approved reports can be downloaded as PDF"),
+    VISIT_DATE_RANGE_INVALID(HttpStatus.BAD_REQUEST, "Visit end date cannot be earlier than the start date"),
+    SITE_CRA_NOT_ASSIGNED(HttpStatus.CONFLICT, "No CRA is assigned to this site in the study. Assign one first."),
+    NOT_ASSIGNED_CRA(HttpStatus.FORBIDDEN, "Only the CRA assigned to this site can write this report"),
 
     // File
     FILE_UPLOAD_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "File upload failed"),

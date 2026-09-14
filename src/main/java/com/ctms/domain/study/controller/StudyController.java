@@ -4,8 +4,10 @@ import com.ctms.common.ApiResponse;
 import com.ctms.domain.site.entity.Site;
 import com.ctms.domain.study.entity.Study;
 import com.ctms.domain.study.entity.StudyMember;
+import com.ctms.domain.study.entity.StudySite;
 import com.ctms.domain.study.service.StudyService;
 import com.ctms.domain.user.entity.Role;
+import com.ctms.domain.user.entity.User;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
@@ -37,7 +39,7 @@ public class StudyController {
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<StudyResponse> create(@Valid @RequestBody StudyRequest request) {
         Study study = studyService.createStudy(request.protocolNo(), request.title(), request.sponsor(),
-                request.projectCd(), request.drug(), request.indication(), request.studyPopulation(),
+                request.projectCd(), request.drug(), request.studyPopulation(),
                 request.comments());
         return ApiResponse.ok(StudyResponse.from(study));
     }
@@ -48,7 +50,7 @@ public class StudyController {
                                              @Valid @RequestBody StudyRequest request) {
         Study study = studyService.updateStudy(studyId, request.protocolNo(), request.title(),
                 request.sponsor(), request.projectCd(), request.drug(),
-                request.indication(), request.studyPopulation(), request.comments());
+                request.studyPopulation(), request.comments());
         return ApiResponse.ok(StudyResponse.from(study));
     }
 
@@ -95,9 +97,19 @@ public class StudyController {
 
     @PostMapping("/{studyId}/sites/{siteId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
-    public ApiResponse<Void> assignSite(@PathVariable Long studyId, @PathVariable Long siteId) {
-        studyService.assignSite(studyId, siteId);
+    public ApiResponse<Void> assignSite(@PathVariable Long studyId, @PathVariable Long siteId,
+                                        @RequestBody(required = false) AssignCraRequest request) {
+        studyService.assignSite(studyId, siteId, request == null ? null : request.craId());
         return ApiResponse.ok();
+    }
+
+    /** 담당 CRA 지정·교체 - craId를 생략하면 담당 해제 */
+    @PatchMapping("/{studyId}/sites/{siteId}/cra")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<SiteResponse> assignCraToSite(@PathVariable Long studyId, @PathVariable Long siteId,
+                                                     @RequestBody(required = false) AssignCraRequest request) {
+        Long craId = request == null ? null : request.craId();
+        return ApiResponse.ok(SiteResponse.from(studyService.assignCraToSite(studyId, siteId, craId)));
     }
 
     @DeleteMapping("/{studyId}/sites/{siteId}")
@@ -111,15 +123,15 @@ public class StudyController {
 
     public record StudyRequest(
             @NotBlank String protocolNo, @NotBlank String title, @NotBlank String sponsor,
-            String projectCd, String drug, String indication, String studyPopulation,
+            String projectCd, String drug, String studyPopulation,
             String comments) {}
 
     public record StudyResponse(Long id, String protocolNo, String title, String sponsor,
-                                String projectCd, String drug, String indication,
+                                String projectCd, String drug,
                                 String studyPopulation, String comments, String status) {
         static StudyResponse from(Study s) {
             return new StudyResponse(s.getId(), s.getProtocolNo(), s.getTitle(), s.getSponsor(),
-                    s.getProjectCd(), s.getDrug(), s.getIndication(), s.getStudyPopulation(),
+                    s.getProjectCd(), s.getDrug(), s.getStudyPopulation(),
                     s.getComments(), s.getStatus());
         }
     }
@@ -131,11 +143,18 @@ public class StudyController {
         }
     }
 
+    public record AssignCraRequest(Long craId) {}
+
     public record SiteResponse(Long id, String siteCd, String siteName, String siteAddress,
-                               String piName, String stage, String status) {
-        static SiteResponse from(Site s) {
+                               String piName, String stage, String status,
+                               Long assignedCraId, String assignedCraName) {
+        static SiteResponse from(StudySite ss) {
+            Site s = ss.getSite();
+            User cra = ss.getAssignedCra();
             return new SiteResponse(s.getId(), s.getSiteCd(), s.getSiteName(), s.getSiteAddress(),
-                    s.getPiName(), s.getStage(), s.getStatus());
+                    s.getPiName(), s.getStage(), s.getStatus(),
+                    cra == null ? null : cra.getId(),
+                    cra == null ? null : cra.getName());
         }
     }
 }
