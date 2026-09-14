@@ -70,7 +70,7 @@ Schema is managed manually in [`schema.sql`](schema.sql).
 | `study` | Study master |
 | `study_member` | Study ↔ user assignment (PM / CRA) |
 | `site` | Clinical site master — **study-independent** |
-| `study_site` | Study ↔ site assignment (many-to-many) |
+| `study_site` | Study ↔ site assignment (many-to-many) + the site's assigned CRA |
 | `report_template` | Per study + report type, versioned, holds `header_config` |
 | `template_section` | Sections inside a template |
 | `template_question` | Questions inside a template (soft-deleted) |
@@ -92,6 +92,15 @@ A newly created site has no `site_cd` and starts as `CANDIDATE`. The code is ass
 promoted to `OFFICIAL` (`PATCH /api/sites/{siteId}/promote`) — omit the code and the server suggests the next
 `SITE-00N`. Reports can only be created for `OFFICIAL` sites.
 `status` (`active` / `inactive`) is separate from `stage` and controls whether the site can be assigned.
+
+**One CRA per site, per study.**
+The assigned CRA lives on `study_site.assigned_cra_id`, not on `site` — the same site can be used by several
+studies with a different CRA in each. `uk_study_site(study_id, site_id)` means there is only one row per
+study + site, so a site cannot have two CRAs; nothing stops one CRA from covering many sites. The column is
+nullable: a site can be assigned to the study first and get its CRA later. Only a CRA already assigned as a
+`study_member` of that study can be set (`CRA_NOT_STUDY_MEMBER` otherwise), and removing a member who still
+holds sites is refused with `CRA_HAS_ASSIGNED_SITES`.
+This column is what report write access is checked against — see *Who may write a report* under Step 7.
 
 **Report numbering is per study + site + type.**
 `UNIQUE (site_id, study_id, report_type, version_no)` — `version_no` is the sequence within that combination,
@@ -155,7 +164,6 @@ POST /api/studies
   "sponsor": "Acme Pharma",
   "projectCd": "PRJ-01",
   "drug": "Drug-X",
-  "indication": "Non-Small Cell Lung Cancer",
   "studyPopulation": "non-healthy",
   "comments": null
 }
@@ -205,9 +213,26 @@ DELETE /api/sites/{siteId}            # blocked if assigned to a study or it has
 POST /api/studies/{studyId}/members/{userId}     # PM or CRA
 POST /api/studies/{studyId}/sites/{siteId}       # site must be active
 ```
+The site assignment accepts an optional body naming the CRA in charge of that site:
+```json
+{ "craId": 3 }
+```
+
+#### Assign the CRA in Charge of a Site
+One CRA per site; the same CRA may cover several sites in the study. Send an empty body to clear it.
+```
+PATCH /api/studies/{studyId}/sites/{siteId}/cra
+```
+```json
+{ "craId": 3 }
+```
+> The CRA must already be a study member (`POST /api/studies/{studyId}/members/{userId}`), otherwise
+> `CRA_NOT_STUDY_MEMBER`. A member still holding sites cannot be removed from the study —
+> reassign those sites first (`CRA_HAS_ASSIGNED_SITES`).
+
 ```
 GET    /api/studies/{studyId}/members
-GET    /api/studies/{studyId}/sites
+GET    /api/studies/{studyId}/sites          # includes assignedCraId / assignedCraName
 DELETE /api/studies/{studyId}/members/{userId}
 DELETE /api/studies/{studyId}/sites/{siteId}
 ```
@@ -270,7 +295,7 @@ POST /api/templates/{templateId}/import-from-bank
 PATCH /api/templates/{templateId}/header-config
 ```
 ```json
-{ "headerConfig": "{\"studyInfo\":{\"client\":true,\"protocolNo\":true,\"projectCd\":true,\"drug\":true,\"indication\":true,\"studyPopulation\":true},\"siteInfo\":{\"piName\":true,\"siteName\":true,\"siteNo\":true,\"siteAddress\":true},\"tripInfo\":{\"dateOfVisit\":true,\"typeOfVisit\":true,\"monitor\":true,\"coMonitor\":true,\"visitLocation\":true,\"visitAttendees\":true,\"sitePersonnel\":true}}" }
+{ "headerConfig": "{\"studyInfo\":{\"client\":true,\"protocolNo\":true,\"projectCd\":true,\"drug\":true,\"studyPopulation\":true},\"siteInfo\":{\"piName\":true,\"siteName\":true,\"siteNo\":true,\"siteAddress\":true},\"tripInfo\":{\"dateOfVisit\":true,\"typeOfVisit\":true,\"monitor\":true,\"coMonitor\":true,\"visitLocation\":true,\"visitAttendees\":true,\"sitePersonnel\":true}}" }
 ```
 
 #### Versioning & other template endpoints
@@ -333,6 +358,7 @@ POST /api/reports
 > The site must be assigned to the study and already promoted to `OFFICIAL` —
 > otherwise `SITE_NOT_ASSIGNED` / `SITE_NOT_OFFICIAL`.
 > `versionNo` is assigned automatically per study + site + report type.
+> The report's CRA is the site's **assigned CRA**, not whoever sends the request — see below.
 
 #### Save Draft
 ```
@@ -341,6 +367,7 @@ PUT /api/reports/{reportId}/draft
 ```json
 {
   "visitDate": "2025-04-23",
+  "visitEndDate": "2025-04-25",
   "visitType": "ON_SITE",
   "purpose": "Site Initiation Visit — ICF review and protocol training",
   "visitLocation": "Johns Hopkins Medical Center, Room 302",
@@ -357,6 +384,9 @@ PUT /api/reports/{reportId}/draft
 ```
 > `answers` is a **list** of `{ questionId, response, answer }`. `response` is the selected choice,
 > `answer` is free text — send whichever the question uses.
+> `visitEndDate` makes the visit a date range; omit it (or send `null`) for a single-day visit —
+> null clears a previously saved end date. An end date earlier than `visitDate` is rejected with
+> `VISIT_DATE_RANGE_INVALID`.
 
 #### Upload an Attachment
 ```
@@ -367,6 +397,22 @@ POST /api/reports/{reportId}/attachments      # multipart/form-data, field name:
 ```
 POST /api/reports/{reportId}/submit
 ```
+
+#### Who may write a report
+Every write path — create, save draft, submit, delete, upload attachment — checks the CRA assigned to that
+site in that study (`study_site.assigned_cra_id`, see Step 4):
+
+| Actor | Rule |
+|---|---|
+| CRA | Only for sites they are assigned to. Anything else → `403 NOT_ASSIGNED_CRA` |
+| PM / ADMIN | No restriction — they can write on behalf of the assigned CRA |
+
+- A new report is always attributed to the **assigned CRA**, even when a PM creates it: `report.cra_id` is
+  taken from `study_site`, never from the caller.
+- A site with no assigned CRA cannot have reports created for it at all (`409 SITE_CRA_NOT_ASSIGNED`) —
+  there would be nobody to attribute them to. Existing reports on such a site stay editable by PM / ADMIN.
+- The check follows the *current* assignment, so handing a site to another CRA hands over its open drafts too.
+
 
 #### Search / Read
 ```
@@ -419,6 +465,38 @@ GET /api/reports/{reportId}/pdf
 
 ---
 
+## Roles & Login
+
+A user carries **two** roles:
+
+| | Owner | Values |
+|---|---|---|
+| `portal_role` | external portal | `Administrator` / `System Administrator` / `User` |
+| `role` (CTMS) | CTMS administrator | `ADMIN` / `PM` / `CRA` / `DM` — **nullable** |
+
+Admin rights come from `portal_role`; what a person may do in CTMS comes from `role`, which an administrator
+assigns by hand. There is no automatic mapping between the two. A user whose CTMS role is unset can log in
+and read `GET /api/users/me`, and nothing else.
+
+### Login with portal fallback
+
+```
+POST /api/auth/login
+  ├ CTMS account exists      → verify BCrypt hash
+  └ no CTMS account          → ask the portal (PortalUserProvider)
+                                ├ rejected → 401
+                                └ accepted → create the account and log in
+```
+
+A portal-provisioned account stores a BCrypt hash of the password the user typed, so subsequent logins never
+reach the portal. `first_name` + `last_name` are joined into `name`; `portal_user_id`, `portal_role` and
+`job_title` are copied; the CTMS `role` is left unset for an administrator to fill in.
+
+Portal access is behind the `PortalUserProvider` interface — `portal.enabled` (env `PORTAL_ENABLED`) is `false`
+by default, which disables the fallback entirely and leaves login working off CTMS accounts only.
+
+---
+
 ## User Management (ADMIN)
 
 ```
@@ -426,11 +504,13 @@ POST /api/admin/users                        { "email", "password", "name", "rol
 PUT  /api/admin/users/{userId}               { "name", "role" }
 POST /api/admin/users/{userId}/deactivate
 POST /api/admin/users/{userId}/activate
-GET  /api/admin/users?role=CRA
+GET  /api/admin/users?role=CRA               # role optional — omit it for all users
 GET  /api/users?role=CRA                     # ADMIN / PM — assignable users
 GET  /api/users/me
 POST /api/users/me/signature                 # PM only, multipart/form-data
 ```
+> `role` must be one of `ADMIN` / `PM` / `CRA`; any other value is rejected with `400` listing the allowed
+> values. Email and password cannot be changed after creation — `PUT` takes `name` and `role` only.
 
 ---
 
