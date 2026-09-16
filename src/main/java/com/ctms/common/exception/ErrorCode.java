@@ -48,6 +48,9 @@ public enum ErrorCode {
     TEMPLATE_IN_USE(HttpStatus.CONFLICT, "Cannot delete: reports have been submitted using this template version"),
     SECTION_NOT_FOUND(HttpStatus.NOT_FOUND, "Section not found"),
     QUESTION_NOT_FOUND(HttpStatus.NOT_FOUND, "Question not found"),
+    QUESTION_FIELD_NOT_FOUND(HttpStatus.NOT_FOUND, "Question input field not found"),
+    ANSWER_TYPE_INVALID(HttpStatus.BAD_REQUEST, "Answer type must be one of TEXT, TEXTAREA, SINGLE_SELECT, MULTI_SELECT, DATE, NUMBER"),
+    SELECT_CHOICES_REQUIRED(HttpStatus.BAD_REQUEST, "A select field must define its choices"),
 
     // Question Bank
     QUESTION_BANK_NOT_FOUND(HttpStatus.NOT_FOUND, "Question bank item not found"),
@@ -59,6 +62,8 @@ public enum ErrorCode {
     VISIT_DATE_RANGE_INVALID(HttpStatus.BAD_REQUEST, "Visit end date cannot be earlier than the start date"),
     SITE_CRA_NOT_ASSIGNED(HttpStatus.CONFLICT, "No CRA is assigned to this site in the study. Assign one first."),
     NOT_ASSIGNED_CRA(HttpStatus.FORBIDDEN, "Only the CRA assigned to this site can write this report"),
+    ANSWER_VALUE_INVALID(HttpStatus.BAD_REQUEST, "Answer value does not match the field's answer type"),
+    REQUIRED_ANSWER_MISSING(HttpStatus.BAD_REQUEST, "Cannot submit: some required questions are unanswered"),
 
     // File
     FILE_UPLOAD_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "File upload failed"),

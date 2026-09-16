@@ -6,6 +6,7 @@ import com.ctms.domain.template.entity.*;
 import com.ctms.domain.template.service.TemplateService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @RestController
@@ -40,8 +42,9 @@ public class TemplateController {
             @RequestParam Long studyId, @RequestParam String reportType) {
         ReportTemplate template = templateService.getByStudyAndType(studyId, reportType);
         List<TemplateSection> sections = templateService.getSections(template.getId());
-        List<com.ctms.domain.template.entity.TemplateQuestion> questions = templateService.getQuestions(template.getId());
-        return ApiResponse.ok(TemplateForReportResponse.from(template, sections, questions));
+        List<TemplateQuestion> questions = templateService.getQuestions(template.getId());
+        Map<Long, List<TemplateQuestionField>> fields = templateService.getFieldsByQuestions(questions);
+        return ApiResponse.ok(TemplateForReportResponse.from(template, sections, questions, fields));
     }
 
     @PostMapping
@@ -151,8 +154,11 @@ public class TemplateController {
     @GetMapping("/{templateId}/questions")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<List<QuestionResponse>> getQuestions(@PathVariable Long templateId) {
-        return ApiResponse.ok(templateService.getQuestions(templateId).stream()
-                .map(QuestionResponse::from).toList());
+        List<TemplateQuestion> questions = templateService.getQuestions(templateId);
+        Map<Long, List<TemplateQuestionField>> fields = templateService.getFieldsByQuestions(questions);
+        return ApiResponse.ok(questions.stream()
+                .map(q -> QuestionResponse.from(q, fields.getOrDefault(q.getId(), List.of())))
+                .toList());
     }
 
     @PostMapping("/{templateId}/questions")
@@ -160,8 +166,8 @@ public class TemplateController {
     public ApiResponse<QuestionResponse> addQuestion(@PathVariable Long templateId,
                                                      @Valid @RequestBody QuestionRequest req) {
         TemplateQuestion question = templateService.addQuestion(
-                templateId, req.sectionId(), req.label(), req.response(), req.orderIndex(), req.isRequired());
-        return ApiResponse.ok(QuestionResponse.from(question));
+                templateId, req.sectionId(), req.label(), req.orderIndex(), req.toFieldInputs());
+        return ApiResponse.ok(QuestionResponse.from(question, templateService.getFields(question.getId())));
     }
 
     @PutMapping("/questions/{questionId}")
@@ -169,8 +175,8 @@ public class TemplateController {
     public ApiResponse<QuestionResponse> updateQuestion(@PathVariable Long questionId,
                                                         @Valid @RequestBody QuestionRequest req) {
         TemplateQuestion question = templateService.updateQuestion(
-                questionId, req.sectionId(), req.label(), req.response(), req.orderIndex(), req.isRequired());
-        return ApiResponse.ok(QuestionResponse.from(question));
+                questionId, req.sectionId(), req.label(), req.orderIndex(), req.toFieldInputs());
+        return ApiResponse.ok(QuestionResponse.from(question, templateService.getFields(question.getId())));
     }
 
     @DeleteMapping("/questions/{questionId}")
@@ -192,10 +198,11 @@ public class TemplateController {
                         templateId,
                         null,   // sectionId — 사용자가 나중에 이동 가능
                         bank.getLabel(),
-                        bank.getResponse(),
                         startOrder + req.questionBankIds().indexOf(bank.getId()),
-                        bank.isRequired()))
-                .map(QuestionResponse::from)
+                        // 뱅크 항목은 입력칸 1개로 고정 — 가져온 뒤 질문 편집에서 추가할 수 있음
+                        List.of(new TemplateService.FieldInput(
+                                null, null, bank.getAnswerType(), bank.getResponse(), bank.isRequired()))))
+                .map(q -> QuestionResponse.from(q, templateService.getFields(q.getId())))
                 .toList();
         return ApiResponse.ok(added);
     }
@@ -209,12 +216,30 @@ public class TemplateController {
     public record CrossStudyTemplateResponse(Long id, String studyTitle, String projectCd, int versionNo, int questionCount) {}
     public record SectionRequest(@NotBlank String sectionTitle, int orderIndex) {}
 
+    /**
+     * 입력칸 하나. id를 넣어 보내면 기존 입력칸 수정, 빼면 신규 추가.
+     * 요청에서 빠진 기존 입력칸은 소프트 삭제됨 (기존 답변 보존).
+     */
+    public record FieldRequest(
+            Long id,
+            String fieldLabel,          // 입력칸이 하나뿐이면 null
+            @NotNull AnswerType answerType,
+            String response,            // e.g. "Y,N,N/A" — SELECT 계열만
+            boolean isRequired) {}
+
     public record QuestionRequest(
             Long sectionId,
             @NotBlank String label,
-            String response,        // e.g. "Y,N,N/A" — null이면 자유텍스트
             int orderIndex,
-            boolean isRequired) {}
+            @NotEmpty List<@Valid FieldRequest> fields) {
+
+        List<TemplateService.FieldInput> toFieldInputs() {
+            return fields.stream()
+                    .map(f -> new TemplateService.FieldInput(
+                            f.id(), f.fieldLabel(), f.answerType(), f.response(), f.isRequired()))
+                    .toList();
+        }
+    }
 
     public record TemplateResponse(Long id, Long studyId, String reportType,
                                    int versionNo, String nickname, boolean isActive,
@@ -232,16 +257,27 @@ public class TemplateController {
         }
     }
 
+    public record FieldResponse(Long id, String fieldLabel, AnswerType answerType,
+                                String response, List<String> choices,
+                                int orderIndex, boolean isRequired) {
+        static FieldResponse from(TemplateQuestionField f) {
+            return new FieldResponse(
+                    f.getId(), f.getFieldLabel(), f.getAnswerType(),
+                    f.getResponse(), f.choices(),
+                    f.getOrderIndex(), f.isRequired());
+        }
+    }
+
     public record QuestionResponse(Long id, Long sectionId, String label,
-                                   String response, int orderIndex, boolean isRequired) {
-        static QuestionResponse from(TemplateQuestion q) {
+                                   int orderIndex, List<FieldResponse> fields) {
+        static QuestionResponse from(TemplateQuestion q, List<TemplateQuestionField> fields) {
             return new QuestionResponse(
                     q.getId(),
+                    // 지연 프록시의 id만 읽으므로 초기화가 일어나지 않음
                     q.getSection() != null ? q.getSection().getId() : null,
                     q.getLabel(),
-                    q.getResponse(),
                     q.getOrderIndex(),
-                    q.isRequired());
+                    fields.stream().map(FieldResponse::from).toList());
         }
     }
 
@@ -253,7 +289,8 @@ public class TemplateController {
 
         static TemplateForReportResponse from(ReportTemplate template,
                                               List<TemplateSection> sections,
-                                              List<TemplateQuestion> questions) {
+                                              List<TemplateQuestion> questions,
+                                              Map<Long, List<TemplateQuestionField>> fieldsByQuestion) {
             Map<Long, List<TemplateQuestion>> bySection = questions.stream()
                     .filter(q -> q.getSection() != null)
                     .collect(Collectors.groupingBy(q -> q.getSection().getId()));
@@ -262,17 +299,20 @@ public class TemplateController {
             List<TemplateQuestion> unsectioned = questions.stream()
                     .filter(q -> q.getSection() == null).toList();
 
+            Function<TemplateQuestion, QuestionResponse> toResponse =
+                    q -> QuestionResponse.from(q, fieldsByQuestion.getOrDefault(q.getId(), List.of()));
+
             List<SectionWithQuestions> sectionList = sections.stream()
                     .map(s -> new SectionWithQuestions(
                             s.getId(), s.getSectionTitle(), s.getOrderIndex(),
                             bySection.getOrDefault(s.getId(), List.of()).stream()
-                                    .map(QuestionResponse::from).toList()))
+                                    .map(toResponse).toList()))
                     .collect(Collectors.toList());
 
             // Append unsectioned questions as a synthetic section (id=null)
             if (!unsectioned.isEmpty()) {
                 sectionList.add(new SectionWithQuestions(null, null, -1,
-                        unsectioned.stream().map(QuestionResponse::from).toList()));
+                        unsectioned.stream().map(toResponse).toList()));
             }
 
             return new TemplateForReportResponse(template.getId(), template.getReportType(),

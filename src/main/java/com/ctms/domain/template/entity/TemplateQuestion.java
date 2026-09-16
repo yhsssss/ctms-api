@@ -4,6 +4,10 @@ import com.ctms.common.BaseEntity;
 import jakarta.persistence.*;
 import lombok.*;
 
+/**
+ * 템플릿 질문. 질문 자체는 문구와 순서만 갖고, 실제 입력 형태는
+ * {@link TemplateQuestionField} 가 질문당 1..N개로 정의함.
+ */
 @Entity
 @Table(name = "template_question")
 @Getter
@@ -27,27 +31,17 @@ public class TemplateQuestion extends BaseEntity {
     @Column(name = "question_text", nullable = false, columnDefinition = "TEXT")
     private String label;
 
-    @Column(name = "response", length = 500)
-    private String response;
-
     @Column(name = "order_index", nullable = false)
     private int orderIndex;
-
-    @Builder.Default
-    @Column(name = "is_required", nullable = false)
-    private boolean isRequired = false;
 
     @Builder.Default
     @Column(name = "is_deleted", nullable = false)
     private boolean isDeleted = false;
 
-    public void update(TemplateSection section, String label, String response,
-                       int orderIndex, boolean isRequired) {
+    public void update(TemplateSection section, String label, int orderIndex) {
         this.section = section;
         this.label = label;
-        this.response = response;
         this.orderIndex = orderIndex;
-        this.isRequired = isRequired;
     }
 
     public void softDelete() { this.isDeleted = true; }

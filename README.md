@@ -74,9 +74,10 @@ Schema is managed manually in [`schema.sql`](schema.sql).
 | `report_template` | Per study + report type, versioned, holds `header_config` |
 | `template_section` | Sections inside a template |
 | `template_question` | Questions inside a template (soft-deleted) |
+| `template_question_field` | Input fields inside a question — 1..N, each with its own answer type |
 | `question_bank` | Reusable question pool, importable into any template |
 | `report` | Report instance (study + site + type + version) |
-| `report_answer` | Answers to template questions |
+| `report_answer` | Answers — one row per question **field** |
 | `report_attendee` | Visit attendees |
 | `report_attachment` | Uploaded files |
 | `report_review_log` | PM review actions & comments |
@@ -114,13 +115,34 @@ copy sections and questions from any existing template, including one belonging 
 (`studyInfo` / `siteInfo` / `tripInfo` groups). Templates created without one fall back to the default in
 `TemplateService.DEFAULT_HEADER_CONFIG`, where every field is `true`.
 
-**Questions carry `response`, not a question type.**
-`template_question.response` is a comma-separated choice list (e.g. `Y,N,N/A`); `NULL` means free text.
-The old `question_type` / `options` columns are gone. Questions are soft-deleted (`is_deleted = 1`) so existing
-`report_answer` rows keep resolving.
+**A question is a bundle of input fields.**
+`template_question` holds only the question text and its order. Every actual input lives in
+`template_question_field`, and a question can have as many as it needs — that is how one question takes
+several answers of different shapes, e.g. a `Y,N,N/A` dropdown *and* a free-text comment beside it.
 
-**`report_answer` stores both.** `response` holds the selected choice, `answer` holds free-text narrative —
-a question can use either or both.
+Each field carries its own `answer_type`:
+
+| `answer_type` | Input | Stored value |
+| --- | --- | --- |
+| `TEXT` | single-line text | the text |
+| `TEXTAREA` | multi-line text | the text |
+| `SINGLE_SELECT` | one choice | the chosen label |
+| `MULTI_SELECT` | several choices | JSON array, e.g. `["Y","N/A"]` |
+| `DATE` | date | `yyyy-MM-dd` |
+| `NUMBER` | number | the number as text |
+
+`field.response` is the comma-separated choice list and only applies to the two `*_SELECT` types — it is
+forced to `NULL` for every other type, so a choice label can never contain a comma. Both questions and
+fields are soft-deleted (`is_deleted = 1`) so existing `report_answer` rows keep resolving.
+
+**`report_answer` keys on the field.** `UNIQUE (report_id, field_id)` with one `value` column — a question
+with three fields yields three answer rows. Values are checked against the field's `answer_type` on every
+save, but blanks pass: a draft is allowed to be partial. `is_required` is enforced only at submit
+(`REQUIRED_ANSWER_MISSING`).
+
+**Editing a question sends the whole field list.** `PUT /api/templates/questions/{id}` takes the full
+`fields` array — entries with an `id` are updated, entries without one are added, and any existing field
+missing from the array is soft-deleted. Ordering follows array position.
 
 ---
 
@@ -275,12 +297,20 @@ POST /api/templates/{templateId}/questions
 {
   "sectionId": 1,
   "label": "Was the latest ICF version verified?",
-  "response": "Y,N,N/A",
   "orderIndex": 1,
-  "isRequired": true
+  "fields": [
+    { "answerType": "SINGLE_SELECT", "response": "Y,N,N/A", "isRequired": true },
+    { "fieldLabel": "Comment", "answerType": "TEXTAREA", "isRequired": false }
+  ]
 }
 ```
-> `response` is the choice list. Omit it (or send `null`) for a free-text question.
+> `fields` is the list of inputs this question takes, in display order — one entry for a plain question,
+> several to collect a choice and a narrative side by side. `response` is the choice list and is only read
+> for `SINGLE_SELECT` / `MULTI_SELECT`; `fieldLabel` can be omitted when the question has a single input.
+>
+> The same body is used by `PUT /api/templates/questions/{questionId}`, where it **replaces** the field
+> list: include a field's `id` to update it, leave `id` out to add it, and omit an existing field to
+> soft-delete it. The response echoes each field back with its `id` and parsed `choices`.
 
 #### Import Questions from the Question Bank
 ```
@@ -331,12 +361,15 @@ DELETE /api/question-bank/{id}
   "reportType": "SIV",
   "sectionHint": "Informed Consent",
   "label": "Was the latest ICF version verified?",
+  "answerType": "SINGLE_SELECT",
   "response": "Y,N,N/A",
   "isRequired": true,
   "orderIndex": 1
 }
 ```
 > `reportType: null` marks the question as common to all report types.
+> A bank item is always a **single** input — importing it creates a question with one field, which can
+> then be extended in the template editor.
 
 ---
 
@@ -374,7 +407,8 @@ PUT /api/reports/{reportId}/draft
   "nextVisitDate": "2025-06-01",
   "coMonitorId": null,
   "answers": [
-    { "questionId": 1, "response": "Y", "answer": "ICF v3.0 verified against the IRB approval letter." }
+    { "fieldId": 1, "value": "Y" },
+    { "fieldId": 2, "value": "ICF v3.0 verified against the IRB approval letter." }
   ],
   "attendees": [
     { "organization": "Johns Hopkins Medical Center", "name": "Dr. Robert Hayes", "title": "PI" },
@@ -382,8 +416,14 @@ PUT /api/reports/{reportId}/draft
   ]
 }
 ```
-> `answers` is a **list** of `{ questionId, response, answer }`. `response` is the selected choice,
-> `answer` is free text — send whichever the question uses.
+> `answers` is a **list** of `{ fieldId, value }` — one entry per input field, *not* per question, so a
+> question with two fields sends two entries. `fieldId` comes from `question.fields[].id` in the
+> `GET /api/templates/for-report` response. A `MULTI_SELECT` value is a JSON array string
+> (`"[\"Y\",\"N/A\"]"`), a `DATE` value is `yyyy-MM-dd`. Values are checked against the field's
+> `answerType` (`ANSWER_VALUE_INVALID`), but blanks are accepted — a draft may be partial. Required
+> fields are only enforced at submit (`REQUIRED_ANSWER_MISSING`).
+> The detail response returns each answer as `{ questionId, fieldId, fieldLabel, value }` so the client
+> can group them back under their question.
 > `visitEndDate` makes the visit a date range; omit it (or send `null`) for a single-day visit —
 > null clears a previously saved end date. An end date earlier than `visitDate` is rejected with
 > `VISIT_DATE_RANGE_INVALID`.

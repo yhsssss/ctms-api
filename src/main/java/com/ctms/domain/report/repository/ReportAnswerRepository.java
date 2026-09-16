@@ -9,12 +9,23 @@ import java.util.List;
 import java.util.Optional;
 
 public interface ReportAnswerRepository extends JpaRepository<ReportAnswer, Long> {
-    @Query("SELECT a FROM ReportAnswer a JOIN FETCH a.question WHERE a.report.id = :reportId")
+
+    /**
+     * 응답 매핑이 트랜잭션 밖에서 field.question 까지 읽으므로 둘 다 fetch join 해야 함.
+     */
+    @Query("""
+           SELECT a FROM ReportAnswer a
+           JOIN FETCH a.field f
+           JOIN FETCH f.question
+           WHERE a.report.id = :reportId
+           ORDER BY f.question.orderIndex, f.orderIndex
+           """)
     List<ReportAnswer> findByReportId(@Param("reportId") Long reportId);
 
-    Optional<ReportAnswer> findByReportIdAndQuestionId(Long reportId, Long questionId);
+    Optional<ReportAnswer> findByReportIdAndFieldId(Long reportId, Long fieldId);
+
     void deleteByReportId(Long reportId);
 
-    @Query("SELECT COUNT(a) > 0 FROM ReportAnswer a WHERE a.question.template.id = :templateId")
+    @Query("SELECT COUNT(a) > 0 FROM ReportAnswer a WHERE a.field.question.template.id = :templateId")
     boolean existsByTemplateId(@Param("templateId") Long templateId);
 }

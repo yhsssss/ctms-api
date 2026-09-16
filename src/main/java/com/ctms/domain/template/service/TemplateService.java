@@ -5,17 +5,24 @@ import com.ctms.common.exception.ErrorCode;
 import com.ctms.domain.report.repository.ReportAnswerRepository;
 import com.ctms.domain.study.entity.Study;
 import com.ctms.domain.study.repository.StudyRepository;
+import com.ctms.domain.template.entity.AnswerType;
 import com.ctms.domain.template.entity.ReportTemplate;
 import com.ctms.domain.template.entity.TemplateQuestion;
+import com.ctms.domain.template.entity.TemplateQuestionField;
 import com.ctms.domain.template.entity.TemplateSection;
 import com.ctms.domain.template.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -29,6 +36,7 @@ public class TemplateService {
     private final ReportTemplateRepository templateRepository;
     private final TemplateSectionRepository sectionRepository;
     private final TemplateQuestionRepository questionRepository;
+    private final TemplateQuestionFieldRepository fieldRepository;
     private final StudyRepository studyRepository;
     private final ReportAnswerRepository reportAnswerRepository;
 
@@ -67,10 +75,10 @@ public class TemplateService {
                     questionRepository.findByTemplateIdAndIsDeletedFalseOrderByOrderIndex(source.getId());
             for (TemplateQuestion q : sourceQuestions) {
                 TemplateSection mappedSection = q.getSection() != null ? sectionMap.get(q.getSection().getId()) : null;
-                questionRepository.save(TemplateQuestion.builder()
+                TemplateQuestion copiedQuestion = questionRepository.save(TemplateQuestion.builder()
                         .template(newTemplate).section(mappedSection).label(q.getLabel())
-                        .response(q.getResponse()).orderIndex(q.getOrderIndex())
-                        .isRequired(q.isRequired()).isDeleted(false).build());
+                        .orderIndex(q.getOrderIndex()).isDeleted(false).build());
+                copyFields(q, copiedQuestion);
             }
         }
         return newTemplate;
@@ -122,15 +130,14 @@ public class TemplateService {
             for (TemplateQuestion q : sourceQuestions) {
                 TemplateSection mappedSection = q.getSection() != null
                         ? sectionMap.get(q.getSection().getId()) : null;
-                questionRepository.save(TemplateQuestion.builder()
+                TemplateQuestion copiedQuestion = questionRepository.save(TemplateQuestion.builder()
                         .template(newTemplate)
                         .section(mappedSection)
                         .label(q.getLabel())
-                        .response(q.getResponse())
                         .orderIndex(q.getOrderIndex())
-                        .isRequired(q.isRequired())
                         .isDeleted(false)
                         .build());
+                copyFields(q, copiedQuestion);
             }
         }
 
@@ -183,9 +190,9 @@ public class TemplateService {
         Long studyId = target.getStudy().getId();
         String reportType = target.getReportType();
 
-        // cascade: sections + questions hard delete
+        // cascade: fields + sections + questions hard delete
         List<TemplateSection> sections = sectionRepository.findByTemplateIdOrderByOrderIndex(templateId);
-        List<Long> sectionIds = sections.stream().map(TemplateSection::getId).toList();
+        fieldRepository.deleteAll(fieldRepository.findAllByTemplateId(templateId));
         questionRepository.deleteAll(
                 questionRepository.findByTemplateIdAndIsDeletedFalseOrderByOrderIndex(templateId));
         sectionRepository.deleteAll(sections);
@@ -223,29 +230,106 @@ public class TemplateService {
 
     // ── Questions ─────────────────────────────────────────────────────────────────
 
-    @Transactional
-    public TemplateQuestion addQuestion(Long templateId, Long sectionId, String label,
-                                        String response, int orderIndex, boolean isRequired) {
-        ReportTemplate template = getTemplateById(templateId);
-        TemplateSection section = sectionId != null ? getSectionById(sectionId) : null;
-        return questionRepository.save(TemplateQuestion.builder()
-                .template(template).section(section).label(label)
-                .response(response).orderIndex(orderIndex)
-                .isRequired(isRequired).isDeleted(false).build());
-    }
+    /**
+     * 질문 하나에 속한 입력칸 정의. id가 있으면 기존 입력칸 수정, null이면 새로 추가.
+     * 순서는 리스트 순서를 그대로 씀.
+     */
+    public record FieldInput(Long id, String fieldLabel, AnswerType answerType,
+                             String response, boolean isRequired) {}
 
     @Transactional
-    public TemplateQuestion updateQuestion(Long questionId, Long sectionId, String label,
-                                           String response, int orderIndex, boolean isRequired) {
-        TemplateQuestion question = getQuestionById(questionId);
+    public TemplateQuestion addQuestion(Long templateId, Long sectionId, String label,
+                                        int orderIndex, List<FieldInput> fields) {
+        ReportTemplate template = getTemplateById(templateId);
         TemplateSection section = sectionId != null ? getSectionById(sectionId) : null;
-        question.update(section, label, response, orderIndex, isRequired);
+        TemplateQuestion question = questionRepository.save(TemplateQuestion.builder()
+                .template(template).section(section).label(label)
+                .orderIndex(orderIndex).isDeleted(false).build());
+        syncFields(question, fields);
         return question;
     }
 
     @Transactional
+    public TemplateQuestion updateQuestion(Long questionId, Long sectionId, String label,
+                                           int orderIndex, List<FieldInput> fields) {
+        TemplateQuestion question = getQuestionById(questionId);
+        TemplateSection section = sectionId != null ? getSectionById(sectionId) : null;
+        question.update(section, label, orderIndex);
+        syncFields(question, fields);
+        return question;
+    }
+
+    /** 질문과 그 입력칸을 함께 소프트 삭제 — 기존 ReportAnswer의 field 참조를 보존함 */
+    @Transactional
     public void deleteQuestion(Long questionId) {
         getQuestionById(questionId).softDelete();
+        fieldRepository.findByQuestionIdAndIsDeletedFalseOrderByOrderIndex(questionId)
+                .forEach(TemplateQuestionField::softDelete);
+    }
+
+    /**
+     * 요청으로 들어온 입력칸 목록을 질문의 현재 상태에 맞춤.
+     * id가 있는 것은 수정, 없는 것은 추가, 목록에서 빠진 것은 소프트 삭제.
+     */
+    private void syncFields(TemplateQuestion question, List<FieldInput> fields) {
+        if (fields == null || fields.isEmpty()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);   // 질문에는 입력칸이 최소 1개 필요
+        }
+        List<TemplateQuestionField> existing =
+                fieldRepository.findByQuestionIdAndIsDeletedFalseOrderByOrderIndex(question.getId());
+        Map<Long, TemplateQuestionField> byId = existing.stream()
+                .collect(Collectors.toMap(TemplateQuestionField::getId, Function.identity()));
+
+        Set<Long> kept = new HashSet<>();
+        int order = 0;
+        for (FieldInput in : fields) {
+            validateField(in);
+            if (in.id() != null) {
+                TemplateQuestionField field = byId.get(in.id());
+                if (field == null) throw new BusinessException(ErrorCode.QUESTION_FIELD_NOT_FOUND);
+                field.update(in.fieldLabel(), in.answerType(), in.response(), order, in.isRequired());
+                kept.add(field.getId());
+            } else {
+                fieldRepository.save(TemplateQuestionField.builder()
+                        .question(question)
+                        .fieldLabel(in.fieldLabel())
+                        .answerType(in.answerType())
+                        .response(TemplateQuestionField.normalizeResponse(in.answerType(), in.response()))
+                        .orderIndex(order)
+                        .isRequired(in.isRequired())
+                        .isDeleted(false)
+                        .build());
+            }
+            order++;
+        }
+        existing.stream()
+                .filter(f -> !kept.contains(f.getId()))
+                .forEach(TemplateQuestionField::softDelete);
+    }
+
+    private void validateField(FieldInput in) {
+        if (in.answerType() == null) {
+            throw new BusinessException(ErrorCode.ANSWER_TYPE_INVALID);
+        }
+        if (in.answerType().isSelect() && (in.response() == null || in.response().isBlank())) {
+            throw new BusinessException(ErrorCode.SELECT_CHOICES_REQUIRED);
+        }
+    }
+
+    /** 템플릿 복사 시 질문에 딸린 입력칸까지 같이 복사 */
+    private void copyFields(TemplateQuestion source, TemplateQuestion target) {
+        for (TemplateQuestionField f :
+                fieldRepository.findByQuestionIdAndIsDeletedFalseOrderByOrderIndex(source.getId())) {
+            fieldRepository.save(TemplateQuestionField.builder()
+                    .question(target)
+                    .fieldLabel(f.getFieldLabel())
+                    .answerType(f.getAnswerType())
+                    .response(f.getResponse())
+                    .orderIndex(f.getOrderIndex())
+                    .isRequired(f.isRequired())
+                    .isDeleted(false)
+                    .build());
+        }
     }
 
     // ── Queries ──────────────────────────────────────────────────────────────────
@@ -277,6 +361,23 @@ public class TemplateService {
     @Transactional(readOnly = true)
     public List<TemplateQuestion> getQuestions(Long templateId) {
         return questionRepository.findByTemplateIdAndIsDeletedFalseOrderByOrderIndex(templateId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TemplateQuestionField> getFields(Long questionId) {
+        return fieldRepository.findByQuestionIdAndIsDeletedFalseOrderByOrderIndex(questionId);
+    }
+
+    /** 질문 목록의 입력칸을 questionId별로 묶어서 한 번에 — 질문당 쿼리(N+1) 방지 */
+    @Transactional(readOnly = true)
+    public Map<Long, List<TemplateQuestionField>> getFieldsByQuestions(List<TemplateQuestion> questions) {
+        if (questions.isEmpty()) return Map.of();
+        List<Long> questionIds = questions.stream().map(TemplateQuestion::getId).toList();
+        return fieldRepository
+                .findByQuestionIdInAndIsDeletedFalseOrderByQuestionIdAscOrderIndexAsc(questionIds)
+                .stream()
+                .collect(Collectors.groupingBy(f -> f.getQuestion().getId(),
+                        Collectors.toCollection(ArrayList::new)));
     }
 
     @Transactional(readOnly = true)

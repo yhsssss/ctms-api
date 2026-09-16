@@ -64,7 +64,7 @@ public class ReportController {
                 req.visitType(),
                 req.purpose(), req.visitLocation(), req.nextVisitDate(), req.coMonitorId(),
                 req.answers() != null ? req.answers().stream()
-                        .map(a -> new ReportService.AnswerInput(a.questionId(), a.response(), a.answer()))
+                        .map(a -> new ReportService.AnswerInput(a.fieldId(), a.value()))
                         .toList() : List.of(),
                 req.attendees() != null ? req.attendees().stream()
                         .map(a -> new ReportService.AttendeeInput(a.organization(), a.name(), a.title()))
@@ -153,7 +153,8 @@ public class ReportController {
             VisitType visitType, String purpose, String visitLocation,
             LocalDate nextVisitDate, Long coMonitorId,
             List<AnswerInput> answers, List<AttendeeInput> attendees) {
-        public record AnswerInput(Long questionId, String response, String answer) {}
+        /** fieldId는 템플릿 조회 응답의 question.fields[].id */
+        public record AnswerInput(Long fieldId, String value) {}
         public record AttendeeInput(String organization, String name, String title) {}
     }
 
@@ -183,7 +184,8 @@ public class ReportController {
             String purpose, String nextVisitDate,
             List<AnswerDto> answers, List<AttendeeDto> attendees) {
 
-        public record AnswerDto(Long questionId, String response, String answer) {}
+        /** questionId는 프론트에서 질문 단위로 묶기 위한 것 — 저장 키는 fieldId임 */
+        public record AnswerDto(Long questionId, Long fieldId, String fieldLabel, String value) {}
         public record AttendeeDto(String organization, String name, String title) {}
 
         static ReportDetailResponse from(Report r, List<ReportAnswer> answers, List<ReportAttendee> attendees) {
@@ -219,7 +221,8 @@ public class ReportController {
                     r.getPurpose(),
                     r.getNextVisitDate() != null ? r.getNextVisitDate().toString() : null,
                     answers.stream().map(a -> new AnswerDto(
-                            a.getQuestion().getId(), a.getResponse(), a.getAnswer())).toList(),
+                            a.getField().getQuestion().getId(), a.getField().getId(),
+                            a.getField().getFieldLabel(), a.getValue())).toList(),
                     attendees.stream().map(a -> new AttendeeDto(
                             a.getOrganization(), a.getName(), a.getTitle())).toList()
             );

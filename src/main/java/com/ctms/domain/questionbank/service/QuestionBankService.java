@@ -4,6 +4,8 @@ import com.ctms.common.exception.BusinessException;
 import com.ctms.common.exception.ErrorCode;
 import com.ctms.domain.questionbank.entity.QuestionBank;
 import com.ctms.domain.questionbank.repository.QuestionBankRepository;
+import com.ctms.domain.template.entity.AnswerType;
+import com.ctms.domain.template.entity.TemplateQuestionField;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,12 +30,14 @@ public class QuestionBankService {
 
     @Transactional
     public QuestionBank create(String reportType, String sectionHint, String label,
-                               String response, boolean isRequired, int orderIndex) {
+                               AnswerType answerType, String response, boolean isRequired, int orderIndex) {
+        validate(answerType, response);
         return repository.save(QuestionBank.builder()
                 .reportType(reportType)
                 .sectionHint(sectionHint)
                 .label(label)
-                .response(response)
+                .answerType(answerType)
+                .response(TemplateQuestionField.normalizeResponse(answerType, response))
                 .isRequired(isRequired)
                 .orderIndex(orderIndex)
                 .build());
@@ -41,10 +45,20 @@ public class QuestionBankService {
 
     @Transactional
     public QuestionBank update(Long id, String reportType, String sectionHint, String label,
-                               String response, boolean isRequired, int orderIndex) {
+                               AnswerType answerType, String response, boolean isRequired, int orderIndex) {
+        validate(answerType, response);
         QuestionBank q = getById(id);
-        q.update(reportType, sectionHint, label, response, isRequired, orderIndex);
+        q.update(reportType, sectionHint, label, answerType, response, isRequired, orderIndex);
         return q;
+    }
+
+    private void validate(AnswerType answerType, String response) {
+        if (answerType == null) {
+            throw new BusinessException(ErrorCode.ANSWER_TYPE_INVALID);
+        }
+        if (answerType.isSelect() && (response == null || response.isBlank())) {
+            throw new BusinessException(ErrorCode.SELECT_CHOICES_REQUIRED);
+        }
     }
 
     @Transactional

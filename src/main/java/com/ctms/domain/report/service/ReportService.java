@@ -11,19 +11,26 @@ import com.ctms.domain.study.entity.Study;
 import com.ctms.domain.study.repository.StudyRepository;
 import com.ctms.domain.study.entity.StudySite;
 import com.ctms.domain.study.repository.StudySiteRepository;
-import com.ctms.domain.template.entity.TemplateQuestion;
-import com.ctms.domain.template.repository.TemplateQuestionRepository;
+import com.ctms.domain.template.entity.TemplateQuestionField;
+import com.ctms.domain.template.repository.ReportTemplateRepository;
+import com.ctms.domain.template.repository.TemplateQuestionFieldRepository;
 import com.ctms.domain.user.entity.Role;
 import com.ctms.domain.user.entity.User;
 import com.ctms.domain.user.repository.UserRepository;
 import com.ctms.infrastructure.storage.StorageService;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -38,8 +45,10 @@ public class ReportService {
     private final StudySiteRepository studySiteRepository;
     private final SiteRepository siteRepository;
     private final UserRepository userRepository;
-    private final TemplateQuestionRepository questionRepository;
+    private final TemplateQuestionFieldRepository fieldRepository;
+    private final ReportTemplateRepository templateRepository;
     private final StorageService storageService;
+    private final ObjectMapper objectMapper;
 
     @Transactional
     public Report createDraft(Long studyId, Long siteId, String reportType,
@@ -91,6 +100,7 @@ public class ReportService {
     public void submit(Long reportId, Long actorId) {
         Report report = getById(reportId);
         requireWriteAccess(report, actorId);
+        requireRequiredAnswers(report);
         report.submit();
     }
 
@@ -200,15 +210,82 @@ public class ReportService {
 
     private void saveAnswers(Report report, List<AnswerInput> answers) {
         answers.forEach(input -> {
-            TemplateQuestion question = questionRepository.findById(input.questionId())
-                    .orElseThrow(() -> new BusinessException(ErrorCode.QUESTION_NOT_FOUND));
-            answerRepository.findByReportIdAndQuestionId(report.getId(), input.questionId())
+            TemplateQuestionField field = fieldRepository.findById(input.fieldId())
+                    .orElseThrow(() -> new BusinessException(ErrorCode.QUESTION_FIELD_NOT_FOUND));
+            String value = validateAnswerValue(field, input.value());
+            answerRepository.findByReportIdAndFieldId(report.getId(), input.fieldId())
                     .ifPresentOrElse(
-                            a -> a.updateAnswer(input.response(), input.answer()),
-                            () -> answerRepository.save(
-                                    ReportAnswer.of(report, question, input.response(), input.answer()))
+                            a -> a.updateValue(value),
+                            () -> answerRepository.save(ReportAnswer.of(report, field, value))
                     );
         });
+    }
+
+    /**
+     * 입력값이 입력칸의 answer_type에 맞는지 확인함.
+     * 빈 값은 통과시킴 — 임시저장은 부분 입력이 정상이고, 필수 검증은 submit에서 함.
+     */
+    private String validateAnswerValue(TemplateQuestionField field, String value) {
+        if (value == null || value.isBlank()) return null;
+        String trimmed = value.trim();
+        switch (field.getAnswerType()) {
+            case SINGLE_SELECT -> {
+                if (!field.choices().contains(trimmed)) {
+                    throw new BusinessException(ErrorCode.ANSWER_VALUE_INVALID);
+                }
+            }
+            case MULTI_SELECT -> {
+                if (!field.choices().containsAll(readJsonArray(trimmed))) {
+                    throw new BusinessException(ErrorCode.ANSWER_VALUE_INVALID);
+                }
+            }
+            case DATE -> {
+                try {
+                    LocalDate.parse(trimmed);   // API는 항상 yyyy-MM-dd
+                } catch (DateTimeParseException e) {
+                    throw new BusinessException(ErrorCode.ANSWER_VALUE_INVALID);
+                }
+            }
+            case NUMBER -> {
+                try {
+                    new BigDecimal(trimmed);
+                } catch (NumberFormatException e) {
+                    throw new BusinessException(ErrorCode.ANSWER_VALUE_INVALID);
+                }
+            }
+            case TEXT, TEXTAREA -> { /* 형식 제약 없음 */ }
+        }
+        return trimmed;
+    }
+
+    private List<String> readJsonArray(String value) {
+        try {
+            return objectMapper.readValue(value, new TypeReference<List<String>>() {});
+        } catch (Exception e) {
+            throw new BusinessException(ErrorCode.ANSWER_VALUE_INVALID);
+        }
+    }
+
+    /**
+     * 제출 전 필수 입력칸이 모두 채워졌는지 확인.
+     * 리포트는 템플릿 버전을 들고 있지 않으므로 작성 화면과 같은 방식(스터디+타입의 active 버전)으로 해석함.
+     * active 템플릿이 없으면 검증할 기준이 없으므로 건너뜀.
+     */
+    private void requireRequiredAnswers(Report report) {
+        templateRepository
+                .findByStudyIdAndReportTypeAndIsActiveTrue(report.getStudy().getId(), report.getReportType())
+                .ifPresent(template -> {
+                    Set<Long> answered = answerRepository.findByReportId(report.getId()).stream()
+                            .filter(a -> a.getValue() != null && !a.getValue().isBlank())
+                            .map(a -> a.getField().getId())
+                            .collect(Collectors.toSet());
+                    boolean missing = fieldRepository.findActiveByTemplateId(template.getId()).stream()
+                            .filter(TemplateQuestionField::isRequired)
+                            .anyMatch(f -> !answered.contains(f.getId()));
+                    if (missing) {
+                        throw new BusinessException(ErrorCode.REQUIRED_ANSWER_MISSING);
+                    }
+                });
     }
 
     private void saveAttendees(Report report, List<AttendeeInput> attendees) {
@@ -218,5 +295,6 @@ public class ReportService {
     }
 
     public record AttendeeInput(String organization, String name, String title) {}
-    public record AnswerInput(Long questionId, String response, String answer) {}
+    /** fieldId는 template_question_field.id — 질문이 아니라 입력칸 단위로 답변이 저장됨 */
+    public record AnswerInput(Long fieldId, String value) {}
 }

@@ -121,9 +121,7 @@ CREATE TABLE `template_question` (
     `template_id`      BIGINT          NOT NULL                      COMMENT '템플릿 FK',
     `section_id`       BIGINT          NULL                          COMMENT '섹션 FK (nullable)',
     `question_text`    TEXT            NOT NULL                      COMMENT '질문 내용',
-    `response`         VARCHAR(500)    NULL                          COMMENT '응답 형태 (e.g. Y,N,N/A) - NULL이면 자유텍스트',
     `order_index`      INT             NOT NULL DEFAULT 0            COMMENT '전체 순서',
-    `is_required`      TINYINT(1)      NOT NULL DEFAULT 0            COMMENT '필수 여부',
     `is_deleted`       TINYINT(1)      NOT NULL DEFAULT 0            COMMENT 'soft delete',
     `create_dttm`      DATETIME(6)     NOT NULL,
     `update_dttm`      DATETIME(6)     NULL,
@@ -133,6 +131,24 @@ CREATE TABLE `template_question` (
     CONSTRAINT `fk_tq_template` FOREIGN KEY (`template_id`) REFERENCES `report_template`  (`id`),
     CONSTRAINT `fk_tq_section`  FOREIGN KEY (`section_id`)  REFERENCES `template_section` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='템플릿 질문';
+
+CREATE TABLE `template_question_field` (
+    `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
+    `question_id`      BIGINT          NOT NULL                      COMMENT '질문 FK',
+    `field_label`      VARCHAR(300)    NULL                          COMMENT '입력칸 라벨 (입력칸이 하나뿐이면 NULL)',
+    `answer_type`      VARCHAR(20)     NOT NULL                      COMMENT 'TEXT / TEXTAREA / SINGLE_SELECT / MULTI_SELECT / DATE / NUMBER',
+    `response`         VARCHAR(500)    NULL                          COMMENT '선택지 목록 (e.g. Y,N,N/A) - SELECT 계열에서만 사용',
+    `order_index`      INT             NOT NULL DEFAULT 0            COMMENT '질문 안에서의 입력칸 순서',
+    `is_required`      TINYINT(1)      NOT NULL DEFAULT 0            COMMENT '필수 여부',
+    `is_deleted`       TINYINT(1)      NOT NULL DEFAULT 0            COMMENT 'soft delete (report_answer 참조 보존)',
+    `create_dttm`      DATETIME(6)     NOT NULL,
+    `update_dttm`      DATETIME(6)     NULL,
+    `create_user_id`   BIGINT          NULL,
+    `update_user_id`   BIGINT          NULL,
+    PRIMARY KEY (`id`),
+    KEY `ix_tqf_question` (`question_id`, `order_index`),
+    CONSTRAINT `fk_tqf_question` FOREIGN KEY (`question_id`) REFERENCES `template_question` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='템플릿 질문 입력칸';
 
 CREATE TABLE `report` (
     `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
@@ -168,16 +184,15 @@ CREATE TABLE `report` (
 CREATE TABLE `report_answer` (
     `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
     `report_id`        BIGINT          NOT NULL,
-    `question_id`      BIGINT          NOT NULL,
-    `response`         VARCHAR(10)     NULL                             COMMENT 'Y/N/N/A 선택값',
-    `answer`           TEXT            NULL,
+    `field_id`         BIGINT          NOT NULL                      COMMENT '질문 입력칸 FK',
+    `value`            TEXT            NULL                          COMMENT '입력값. MULTI_SELECT는 JSON 배열 문자열',
     `create_dttm`      DATETIME(6)     NOT NULL,
     `update_dttm`      DATETIME(6)     NULL,
     `create_user_id`   BIGINT          NULL,
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_answer_report_question` (`report_id`, `question_id`),
-    CONSTRAINT `fk_ra_report`   FOREIGN KEY (`report_id`)   REFERENCES `report`            (`id`),
-    CONSTRAINT `fk_ra_question` FOREIGN KEY (`question_id`) REFERENCES `template_question` (`id`)
+    UNIQUE KEY `uk_answer_report_field` (`report_id`, `field_id`),
+    CONSTRAINT `fk_ra_report` FOREIGN KEY (`report_id`) REFERENCES `report`                  (`id`),
+    CONSTRAINT `fk_ra_field`  FOREIGN KEY (`field_id`)  REFERENCES `template_question_field` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트 답변';
 
 CREATE TABLE `report_attachment` (
@@ -224,7 +239,8 @@ CREATE TABLE `question_bank` (
     `report_type`    VARCHAR(10)  NULL                          COMMENT 'PSV/SIV/IMV/COV, NULL이면 공통',
     `section_hint`   VARCHAR(200) NULL                          COMMENT '섹션 이름 힌트',
     `label`          TEXT         NOT NULL                      COMMENT '질문 내용',
-    `response`       VARCHAR(500) NULL                          COMMENT 'Y,N,N/A or NULL',
+    `answer_type`    VARCHAR(20)  NOT NULL DEFAULT 'TEXT'       COMMENT 'TEXT / TEXTAREA / SINGLE_SELECT / MULTI_SELECT / DATE / NUMBER',
+    `response`       VARCHAR(500) NULL                          COMMENT '선택지 목록 (SELECT 계열만). 뱅크 항목은 입력칸 1개로 고정',
     `is_required`    TINYINT(1)   NOT NULL DEFAULT 0,
     `order_index`    INT          NOT NULL DEFAULT 0,
     `create_dttm`    DATETIME(6)  NOT NULL,
