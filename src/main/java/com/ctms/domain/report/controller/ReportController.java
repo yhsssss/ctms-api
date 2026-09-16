@@ -3,6 +3,7 @@ package com.ctms.domain.report.controller;
 import com.ctms.common.ApiResponse;
 import com.ctms.domain.report.dto.ReportSummaryDto;
 import com.ctms.domain.report.entity.*;
+import com.ctms.domain.report.service.ReportHistoryService;
 import com.ctms.domain.report.service.ReportService;
 import com.ctms.domain.report.service.ReviewService;
 import com.ctms.infrastructure.security.UserPrincipal;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
@@ -28,6 +30,7 @@ public class ReportController {
 
     private final ReportService reportService;
     private final ReviewService reviewService;
+    private final ReportHistoryService historyService;
 
     @GetMapping
     public ApiResponse<List<ReportSummaryDto>> search(
@@ -98,6 +101,14 @@ public class ReportController {
         return ApiResponse.ok();
     }
 
+    /** 감사 추적 — 생성/제출/리뷰/재수정요청/재제출/승인 전체 이력 */
+    @GetMapping("/{reportId}/history")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
+    public ApiResponse<List<HistoryResponse>> getHistory(@PathVariable Long reportId) {
+        return ApiResponse.ok(historyService.getHistory(reportId).stream()
+                .map(HistoryResponse::from).toList());
+    }
+
     // --- PM Review ---
 
     @GetMapping("/pending")
@@ -156,6 +167,21 @@ public class ReportController {
         /** fieldId는 템플릿 조회 응답의 question.fields[].id */
         public record AnswerInput(Long fieldId, String value) {}
         public record AttendeeInput(String organization, String name, String title) {}
+    }
+
+    public record HistoryResponse(Long id, String action, String actorName,
+                                  String fromStatus, String toStatus,
+                                  String commentText, LocalDateTime createDttm) {
+        static HistoryResponse from(ReportHistory h) {
+            return new HistoryResponse(
+                    h.getId(),
+                    h.getAction().name(),
+                    h.getActor().getName(),
+                    h.getFromStatus() != null ? h.getFromStatus().name() : null,
+                    h.getToStatus() != null ? h.getToStatus().name() : null,
+                    h.getCommentText(),
+                    h.getCreateDttm());
+        }
     }
 
     public record ReviewRequest(String comment) {}

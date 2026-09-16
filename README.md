@@ -80,7 +80,7 @@ Schema is managed manually in [`schema.sql`](schema.sql).
 | `report_answer` | Answers — one row per question **field** |
 | `report_attendee` | Visit attendees |
 | `report_attachment` | Uploaded files |
-| `report_review_log` | PM review actions & comments |
+| `report_history` | Audit trail — every status transition, who did it and when |
 
 ### Things worth knowing
 

@@ -4,7 +4,7 @@ import com.ctms.common.exception.BusinessException;
 import com.ctms.common.exception.ErrorCode;
 import com.ctms.domain.report.entity.*;
 import com.ctms.domain.report.repository.ReportRepository;
-import com.ctms.domain.report.repository.ReportReviewLogRepository;
+import com.ctms.domain.report.repository.ReportHistoryRepository;
 import com.ctms.domain.user.entity.User;
 import com.ctms.domain.user.repository.UserRepository;
 import com.ctms.infrastructure.pdf.PdfGenerator;
@@ -21,32 +21,39 @@ import java.util.List;
 public class ReviewService {
 
     private final ReportRepository reportRepository;
-    private final ReportReviewLogRepository reviewLogRepository;
+    private final ReportHistoryService historyService;
     private final UserRepository userRepository;
     private final PdfGenerator pdfGenerator;
     private final StorageService storageService;
 
+    /** 코멘트를 남기며 리뷰 시작 (SUBMITTED → IN_REVIEW) */
     @Transactional
-    public ReportReviewLog addComment(Long reportId, Long pmId, String comment) {
+    public void addComment(Long reportId, Long pmId, String comment) {
         Report report = getReport(reportId);
+        ReportStatus fromStatus = report.getStatus();
         report.startReview();
-        return saveLog(report, pmId, ReviewAction.COMMENT, comment);
+        historyService.record(report, pmId, ReportAction.COMMENTED,
+                fromStatus, report.getStatus(), comment);
     }
 
     @Transactional
-    public ReportReviewLog approve(Long reportId, Long pmId) {
+    public void approve(Long reportId, Long pmId) {
         Report report = getReport(reportId);
         User pm = userRepository.findById(pmId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        ReportStatus fromStatus = report.getStatus();
         report.approve(pm);
-        return saveLog(report, pm, ReviewAction.APPROVE, null);
+        historyService.record(report, pmId, ReportAction.APPROVED,
+                fromStatus, report.getStatus(), null);
     }
 
     @Transactional
-    public ReportReviewLog requestRevision(Long reportId, Long pmId, String comment) {
+    public void requestRevision(Long reportId, Long pmId, String comment) {
         Report report = getReport(reportId);
+        ReportStatus fromStatus = report.getStatus();
         report.requestRevision();
-        return saveLog(report, pmId, ReviewAction.REVISION_REQUESTED, comment);
+        historyService.record(report, pmId, ReportAction.REVISION_REQUESTED,
+                fromStatus, report.getStatus(), comment);
     }
 
     @Transactional(readOnly = true)
@@ -54,10 +61,7 @@ public class ReviewService {
         return reportRepository.findByStatusOrderByCreateDttmDesc(ReportStatus.SUBMITTED);
     }
 
-    @Transactional(readOnly = true)
-    public List<ReportReviewLog> getReviewLogs(Long reportId) {
-        return reviewLogRepository.findByReportIdOrderByCreateDttmAsc(reportId);
-    }
+
 
     @Transactional(readOnly = true)
     public byte[] generatePdf(Long reportId, Long pmId) {
@@ -72,16 +76,6 @@ public class ReviewService {
         String sigBase64 = buildSignatureBase64(pm);
         String html = buildReportHtml(report, sigBase64);
         return pdfGenerator.generateFromHtml(html);
-    }
-
-    private ReportReviewLog saveLog(Report report, User pm, ReviewAction action, String comment) {
-        return reviewLogRepository.save(ReportReviewLog.of(report, pm, action, comment));
-    }
-
-    private ReportReviewLog saveLog(Report report, Long pmId, ReviewAction action, String comment) {
-        User pm = userRepository.findById(pmId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-        return saveLog(report, pm, action, comment);
     }
 
     private Report getReport(Long reportId) {

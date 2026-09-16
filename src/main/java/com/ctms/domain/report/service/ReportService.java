@@ -47,6 +47,7 @@ public class ReportService {
     private final ReportRepository reportRepository;
     private final ReportAnswerRepository answerRepository;
     private final ReportAttendeeRepository attendeeRepository;
+    private final ReportHistoryRepository historyRepository;
     private final ReportAttachmentRepository attachmentRepository;
     private final ReportMapper reportMapper;
     private final StudyRepository studyRepository;
@@ -57,6 +58,7 @@ public class ReportService {
     private final ReportTemplateRepository templateRepository;
     private final StorageService storageService;
     private final ObjectMapper objectMapper;
+    private final ReportHistoryService historyService;
 
     @Transactional
     public Report createDraft(Long studyId, Long siteId, String reportType,
@@ -87,7 +89,10 @@ public class ReportService {
                 .visitType(visitType)
                 .status(ReportStatus.DRAFT)
                 .build();
-        return reportRepository.save(report);
+        reportRepository.save(report);
+        // report.cra 가 아니라 실제로 만든 사람을 남김 — PM이 CRA 대신 만들 수 있음
+        historyService.record(report, actorId, ReportAction.CREATED, null, ReportStatus.DRAFT, null);
+        return report;
     }
 
     @Transactional
@@ -110,12 +115,26 @@ public class ReportService {
         return report;
     }
 
+    /**
+     * 리뷰 요청. REVISION_REQUESTED 상태에서 부르면 재제출로 처리함 —
+     * 제출 경로가 이것 하나뿐이라 여기서 분기하지 않으면 재수정 요청을 받은 리포트를 다시 낼 방법이 없음.
+     */
     @Transactional
     public void submit(Long reportId, Long actorId) {
         Report report = getById(reportId);
         requireWriteAccess(report, actorId);
         requireRequiredAnswers(report);
-        report.submit();
+
+        ReportStatus fromStatus = report.getStatus();
+        ReportAction action;
+        if (fromStatus == ReportStatus.REVISION_REQUESTED) {
+            report.resubmit();
+            action = ReportAction.RESUBMITTED;
+        } else {
+            report.submit();
+            action = ReportAction.SUBMITTED;
+        }
+        historyService.record(report, actorId, action, fromStatus, report.getStatus(), null);
     }
 
     @Transactional
@@ -130,6 +149,8 @@ public class ReportService {
         attendeeRepository.deleteByReportId(reportId);
         attachmentRepository.findByReportId(reportId).forEach(a -> storageService.delete(a.getFilePath()));
         attachmentRepository.deleteByReportId(reportId);
+        // 리포트가 하드 삭제라 이력도 같이 지워야 함 (FK). 삭제 자체는 감사에 남지 않음 — CLAUDE.md의 Known gap 참고
+        historyRepository.deleteByReportId(reportId);
         reportRepository.deleteById(reportId);
     }
 

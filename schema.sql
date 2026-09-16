@@ -215,18 +215,21 @@ CREATE TABLE `report_attachment` (
     CONSTRAINT `fk_att_uploader`  FOREIGN KEY (`uploaded_by`) REFERENCES `user`   (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트 첨부파일';
 
-CREATE TABLE `report_review_log` (
+CREATE TABLE `report_history` (
     `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
     `report_id`        BIGINT          NOT NULL,
-    `pm_id`            BIGINT          NOT NULL,
-    `action`           VARCHAR(30)     NOT NULL,
+    `actor_id`         BIGINT          NOT NULL                      COMMENT '행위자. CRA/PM 구분 없이 실제로 수행한 사용자',
+    `action`           VARCHAR(30)     NOT NULL                      COMMENT 'CREATED / SUBMITTED / RESUBMITTED / COMMENTED / REVISION_REQUESTED / APPROVED',
+    `from_status`      VARCHAR(30)     NULL                          COMMENT '전이 전 상태. 생성처럼 이전 상태가 없으면 NULL',
+    `to_status`        VARCHAR(30)     NULL                          COMMENT '전이 후 상태',
     `comment_text`     TEXT            NULL,
     `create_dttm`      DATETIME(6)     NOT NULL,
     `create_user_id`   BIGINT          NULL,
     PRIMARY KEY (`id`),
-    CONSTRAINT `fk_rrl_report` FOREIGN KEY (`report_id`) REFERENCES `report` (`id`),
-    CONSTRAINT `fk_rrl_pm`     FOREIGN KEY (`pm_id`)     REFERENCES `user`   (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트 리뷰 로그';
+    KEY `ix_rh_report` (`report_id`, `create_dttm`),
+    CONSTRAINT `fk_rh_report` FOREIGN KEY (`report_id`) REFERENCES `report` (`id`),
+    CONSTRAINT `fk_rh_actor`  FOREIGN KEY (`actor_id`)  REFERENCES `user`   (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트 변경 이력 (감사 추적)';
 
 CREATE TABLE `report_attendee` (
     `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
