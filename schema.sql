@@ -172,8 +172,14 @@ CREATE TABLE `report` (
     `update_dttm`      DATETIME(6)     NULL,
     `create_user_id`   BIGINT          NULL,
     `update_user_id`   BIGINT          NULL,
+    `single_visit_key`  VARCHAR(64) GENERATED ALWAYS AS (
+        CASE WHEN `report_type` IN ('PSV','SIV')
+             THEN CONCAT(`study_id`, '-', `site_id`, '-', `report_type`)
+             ELSE NULL END
+    ) VIRTUAL                                                        COMMENT 'PSV/SIV 사이트당 1건 제한용 파생 키. 그 외 타입은 NULL이라 유니크 제약을 타지 않는다',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_report_version` (`site_id`, `study_id`, `report_type`, `version_no`),
+    UNIQUE KEY `uk_report_single_visit` (`single_visit_key`),
     CONSTRAINT `fk_report_study`      FOREIGN KEY (`study_id`)      REFERENCES `study` (`id`),
     CONSTRAINT `fk_report_site`       FOREIGN KEY (`site_id`)       REFERENCES `site`  (`id`),
     CONSTRAINT `fk_report_cra`        FOREIGN KEY (`cra_id`)        REFERENCES `user`  (`id`),

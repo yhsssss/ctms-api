@@ -107,6 +107,12 @@ This column is what report write access is checked against — see *Who may writ
 `UNIQUE (site_id, study_id, report_type, version_no)` — `version_no` is the sequence within that combination,
 so a study with several sites gets independent numbering for each site.
 
+**PSV and SIV: one per site, per study.**
+A site is pre-study-visited and initiated once, so a second PSV or SIV for the same study + site is rejected
+with `REPORT_ALREADY_EXISTS` (409). `IMV` and `COV` have no such limit — monitoring visits repeat. The limit
+is enforced in the service *and* by a unique index on `report.single_visit_key`, a generated column that is
+only non-`NULL` for PSV/SIV.
+
 **Templates are versioned.**
 `UNIQUE (study_id, report_type, version_no)`, with one `is_active` version per study + type. A new version can
 copy sections and questions from any existing template, including one belonging to a different study.

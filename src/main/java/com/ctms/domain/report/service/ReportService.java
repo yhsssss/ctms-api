@@ -36,6 +36,14 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ReportService {
 
+    /**
+     * 스터디 + 사이트당 1건만 존재할 수 있는 리포트 타입.
+     * PSV(사전 실사)와 SIV(개시 방문)는 사이트 생애주기에 한 번뿐인 방문이라 반복되지 않음.
+     * IMV(정기 모니터링)와 COV(종료 방문)는 제한하지 않음 — IMV는 스터디 기간 내내 반복됨.
+     * reportType이 아직 enum이 아니라 문자열이라 여기서 문자열 집합으로 둠.
+     */
+    private static final Set<String> SINGLE_PER_SITE_TYPES = Set.of("PSV", "SIV");
+
     private final ReportRepository reportRepository;
     private final ReportAnswerRepository answerRepository;
     private final ReportAttendeeRepository attendeeRepository;
@@ -64,6 +72,12 @@ public class ReportService {
         // 리포트 작성자 => 해당 스터디 - Site 담당 CRA
         User assignedCra = requireAssignedCra(studyId, siteId);
         requireAssignedCraOrManager(actorId, assignedCra);
+
+        // 권한 확인 뒤에 검사함 — 권한 없는 사용자에게 리포트 존재 여부를 알리지 않기 위해
+        if (SINGLE_PER_SITE_TYPES.contains(reportType)
+                && reportRepository.existsByStudyIdAndSiteIdAndReportType(studyId, siteId, reportType)) {
+            throw new BusinessException(ErrorCode.REPORT_ALREADY_EXISTS);
+        }
 
         int nextVersion = reportRepository.findMaxVersionNo(studyId, siteId, reportType).orElse(0) + 1;
 

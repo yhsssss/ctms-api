@@ -57,6 +57,7 @@ public enum ErrorCode {
 
     // Report
     REPORT_NOT_FOUND(HttpStatus.NOT_FOUND, "Report not found"),
+    REPORT_ALREADY_EXISTS(HttpStatus.CONFLICT, "A report of this type already exists for this site. PSV and SIV are limited to one per site in a study."),
     REPORT_STATUS_INVALID(HttpStatus.BAD_REQUEST, "This action is not allowed in the current report status"),
     REPORT_NOT_APPROVED(HttpStatus.BAD_REQUEST, "Only approved reports can be downloaded as PDF"),
     VISIT_DATE_RANGE_INVALID(HttpStatus.BAD_REQUEST, "Visit end date cannot be earlier than the start date"),
