@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.ctms.domain.dashboard.repository.DashboardMapper">
+
+    <select id="countReportsByStatus" resultType="com.ctms.domain.dashboard.dto.StatusCountDto">
+        SELECT r.status AS status, COUNT(*) AS cnt
+        FROM report r
+        <where>
+            <if test="scopeCraId != null">
+                AND r.cra_id = #{scopeCraId}
+            </if>
+            <if test="excludeDraft">
+                AND r.status &lt;&gt; 'DRAFT'
+            </if>
+            <!-- ReportMapper 와 동일한 규약: null 이면 무제한, 빈 리스트면 아무것도 보이지 않음 -->
+            <if test="studyIds != null">
+                <choose>
+                    <when test="studyIds.size() > 0">
+                        AND r.study_id IN
+                        <foreach item="sid" collection="studyIds" open="(" separator="," close=")">
+                            #{sid}
+                        </foreach>
+                    </when>
+                    <otherwise>
+                        AND 1 = 0
+                    </otherwise>
+                </choose>
+            </if>
+        </where>
+        GROUP BY r.status
+    </select>
+
+    <select id="countSitesWithoutCra" resultType="long">
+        SELECT COUNT(*) FROM study_site ss WHERE ss.assigned_cra_id IS NULL
+    </select>
+
+    <select id="countStudiesWithoutActiveTemplate" resultType="long">
+        SELECT COUNT(*)
+        FROM study s
+        WHERE s.status = 'active'
+          AND NOT EXISTS (
+              SELECT 1 FROM report_template rt
+              WHERE rt.study_id = s.id AND rt.is_active = 1
+          )
+    </select>
+
+    <select id="countUsersWithoutRole" resultType="long">
+        SELECT COUNT(*) FROM user u WHERE u.role IS NULL AND u.is_active = 1
+    </select>
+
+    <select id="countSitesByStage" resultType="long">
+        SELECT COUNT(*) FROM site si WHERE si.stage = #{stage}
+    </select>
+
+    <select id="countSitesAssignedToCra" resultType="long">
+        SELECT COUNT(*) FROM study_site ss WHERE ss.assigned_cra_id = #{craId}
+    </select>
+
+</mapper>
