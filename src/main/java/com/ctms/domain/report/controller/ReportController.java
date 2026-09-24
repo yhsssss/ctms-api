@@ -38,8 +38,10 @@ public class ReportController {
             @RequestParam(required = false) Long siteId,
             @RequestParam(required = false) String reportType,
             @RequestParam(required = false) String status,
-            @RequestParam(required = false) Long craId) {
-        return ApiResponse.ok(reportService.search(studyId, siteId, reportType, status, craId));
+            @RequestParam(required = false) Long craId,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ApiResponse.ok(
+                reportService.search(studyId, siteId, reportType, status, craId, principal.getId()));
     }
 
     @PostMapping
@@ -53,8 +55,9 @@ public class ReportController {
 
     @GetMapping("/{reportId}")
     @PreAuthorize("hasAnyRole('PM', 'CRA', 'ADMIN')")
-    public ApiResponse<ReportDetailResponse> getDetail(@PathVariable Long reportId) {
-        ReportService.ReportDetailData data = reportService.getDetailData(reportId);
+    public ApiResponse<ReportDetailResponse> getDetail(@PathVariable Long reportId,
+                                                       @AuthenticationPrincipal UserPrincipal principal) {
+        ReportService.ReportDetailData data = reportService.getDetailData(reportId, principal.getId());
         return ApiResponse.ok(ReportDetailResponse.from(data.report(), data.answers(), data.attendees()));
     }
 
@@ -104,7 +107,9 @@ public class ReportController {
     /** 감사 추적 — 생성/제출/리뷰/재수정요청/재제출/승인 전체 이력 */
     @GetMapping("/{reportId}/history")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
-    public ApiResponse<List<HistoryResponse>> getHistory(@PathVariable Long reportId) {
+    public ApiResponse<List<HistoryResponse>> getHistory(@PathVariable Long reportId,
+                                                         @AuthenticationPrincipal UserPrincipal principal) {
+        reportService.requireReadAccess(reportId, principal.getId());
         return ApiResponse.ok(historyService.getHistory(reportId).stream()
                 .map(HistoryResponse::from).toList());
     }
@@ -113,8 +118,10 @@ public class ReportController {
 
     @GetMapping("/pending")
     @PreAuthorize("hasRole('PM')")
-    public ApiResponse<List<ReportSummaryDto>> getPending() {
-        return ApiResponse.ok(reportService.search(null, null, null, "SUBMITTED", null));
+    public ApiResponse<List<ReportSummaryDto>> getPending(
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ApiResponse.ok(
+                reportService.search(null, null, null, "SUBMITTED", null, principal.getId()));
     }
 
     @PostMapping("/{reportId}/review/comment")

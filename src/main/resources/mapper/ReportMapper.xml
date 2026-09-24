@@ -38,6 +38,19 @@
             <if test="craId != null">
                 AND r.cra_id = #{craId}
             </if>
+            <if test="studyIds != null">
+                <choose>
+                    <when test="studyIds.size() > 0">
+                        AND r.study_id IN
+                        <foreach item="sid" collection="studyIds" open="(" separator="," close=")">
+                            #{sid}
+                        </foreach>
+                    </when>
+                    <otherwise>
+                        AND 1 = 0
+                    </otherwise>
+                </choose>
+            </if>
         </where>
         ORDER BY r.create_dttm DESC
     </select>

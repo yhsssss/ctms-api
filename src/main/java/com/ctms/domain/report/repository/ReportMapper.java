@@ -9,11 +9,15 @@ import java.util.List;
 @Mapper
 public interface ReportMapper {
 
+    /**
+     * @param studyIds 열람 범위 제한. null이면 제한 없음(ADMIN/PM), 비어 있으면 결과 없음
+     */
     List<ReportSummaryDto> findReportsByCondition(
             @Param("studyId") Long studyId,
             @Param("siteId") Long siteId,
             @Param("reportType") String reportType,
             @Param("status") String status,
-            @Param("craId") Long craId
+            @Param("craId") Long craId,
+            @Param("studyIds") List<Long> studyIds
     );
 }

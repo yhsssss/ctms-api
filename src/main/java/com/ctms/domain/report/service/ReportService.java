@@ -10,6 +10,7 @@ import com.ctms.domain.site.repository.SiteRepository;
 import com.ctms.domain.study.entity.Study;
 import com.ctms.domain.study.repository.StudyRepository;
 import com.ctms.domain.study.entity.StudySite;
+import com.ctms.domain.study.repository.StudyMemberRepository;
 import com.ctms.domain.study.repository.StudySiteRepository;
 import com.ctms.domain.template.entity.TemplateQuestionField;
 import com.ctms.domain.template.repository.ReportTemplateRepository;
@@ -52,6 +53,7 @@ public class ReportService {
     private final ReportMapper reportMapper;
     private final StudyRepository studyRepository;
     private final StudySiteRepository studySiteRepository;
+    private final StudyMemberRepository studyMemberRepository;
     private final SiteRepository siteRepository;
     private final UserRepository userRepository;
     private final TemplateQuestionFieldRepository fieldRepository;
@@ -165,8 +167,36 @@ public class ReportService {
 
     @Transactional(readOnly = true)
     public List<ReportSummaryDto> search(Long studyId, Long siteId, String reportType,
-                                         String status, Long craId) {
-        return reportMapper.findReportsByCondition(studyId, siteId, reportType, status, craId);
+                                         String status, Long craId, Long actorId) {
+        return reportMapper.findReportsByCondition(
+                studyId, siteId, reportType, status, craId, visibleStudyIds(actorId));
+    }
+
+    /**
+     * 리포트를 열람할 수 있는 스터디 범위.
+     * CRA는 자신이 study_member 인 스터디만 — 담당 사이트가 아니라 스터디 단위라,
+     * 같은 스터디 안 다른 CRA의 리포트도 보인다(쓰기는 여전히 담당 사이트로만 제한).
+     * ADMIN/PM은 제한 없음을 뜻하는 null 을 돌려준다.
+     */
+    private List<Long> visibleStudyIds(Long actorId) {
+        User actor = userRepository.findById(actorId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        if (actor.getRole() != Role.CRA) return null;
+        return studyMemberRepository.findStudyIdsByUserId(actorId);
+    }
+
+    /** 리포트에 딸린 하위 자원(이력 등)을 읽기 전 호출 */
+    @Transactional(readOnly = true)
+    public void requireReadAccess(Long reportId, Long actorId) {
+        requireReadAccess(getById(reportId), actorId);
+    }
+
+    /** 단건 열람 가드 — 목록만 좁히면 URL 직접 입력으로 우회되므로 상세에도 건다 */
+    private void requireReadAccess(Report report, Long actorId) {
+        List<Long> visible = visibleStudyIds(actorId);
+        if (visible != null && !visible.contains(report.getStudy().getId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -180,9 +210,10 @@ public class ReportService {
      * 답변/참석자도 같은 트랜잭션 안에서 조회하여 LazyInitializationException 방지
      */
     @Transactional(readOnly = true)
-    public ReportDetailData getDetailData(Long reportId) {
+    public ReportDetailData getDetailData(Long reportId, Long actorId) {
         Report report = reportRepository.findByIdWithRelations(reportId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.REPORT_NOT_FOUND));
+        requireReadAccess(report, actorId);
         List<ReportAnswer> answers = answerRepository.findByReportId(reportId);
         List<ReportAttendee> attendees = attendeeRepository.findByReportId(reportId);
         return new ReportDetailData(report, answers, attendees);
