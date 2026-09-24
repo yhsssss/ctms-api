@@ -38,6 +38,13 @@
             <if test="craId != null">
                 AND r.cra_id = #{craId}
             </if>
+            <!-- 여기부터는 사용자 필터가 아니라 역할에 따라 서버가 거는 열람 범위 -->
+            <if test="scopeCraId != null">
+                AND r.cra_id = #{scopeCraId}
+            </if>
+            <if test="excludeDraft">
+                AND r.status &lt;&gt; 'DRAFT'
+            </if>
             <if test="studyIds != null">
                 <choose>
                     <when test="studyIds.size() > 0">

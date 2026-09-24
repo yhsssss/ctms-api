@@ -47,6 +47,13 @@ public class TemplateController {
         return ApiResponse.ok(TemplateForReportResponse.from(template, sections, questions, fields));
     }
 
+    /** 리포트를 만들 수 있는 타입 목록. 작성자(CRA)도 봐야 하므로 권한이 넓다 */
+    @GetMapping("/available")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
+    public ApiResponse<List<String>> getAvailableReportTypes(@RequestParam Long studyId) {
+        return ApiResponse.ok(templateService.getActiveReportTypes(studyId));
+    }
+
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<TemplateResponse> createTemplate(@Valid @RequestBody CreateTemplateRequest req) {

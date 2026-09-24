@@ -348,6 +348,16 @@ public class TemplateService {
                 .toList();
     }
 
+    /** 이 스터디에서 active 템플릿이 있는 리포트 타입 — 리포트 생성 가능 여부 판단용 */
+    @Transactional(readOnly = true)
+    public List<String> getActiveReportTypes(Long studyId) {
+        return templateRepository.findByStudyId(studyId).stream()
+                .filter(ReportTemplate::isActive)
+                .map(ReportTemplate::getReportType)
+                .distinct()
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public List<ReportTemplate> getVersions(Long studyId, String reportType) {
         return templateRepository.findByStudyIdAndReportTypeOrderByVersionNoDesc(studyId, reportType);
