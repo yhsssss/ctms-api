@@ -215,6 +215,18 @@ CREATE TABLE `report_attachment` (
     CONSTRAINT `fk_att_uploader`  FOREIGN KEY (`uploaded_by`) REFERENCES `user`   (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트 첨부파일';
 
+CREATE TABLE `report_snapshot` (
+    `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
+    `report_id`        BIGINT          NOT NULL,
+    `seq`              INT             NOT NULL                      COMMENT '제출 회차 (1부터)',
+    `payload`          TEXT            NOT NULL                      COMMENT '제출 시점의 헤더+답변+참석자 (JSON). 현재 상태와 비교해 변경 내역을 뽑는다',
+    `create_dttm`      DATETIME(6)     NOT NULL,
+    `create_user_id`   BIGINT          NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_snapshot_report_seq` (`report_id`, `seq`),
+    CONSTRAINT `fk_rs_report` FOREIGN KEY (`report_id`) REFERENCES `report` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트 제출 스냅샷';
+
 CREATE TABLE `report_history` (
     `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
     `report_id`        BIGINT          NOT NULL,

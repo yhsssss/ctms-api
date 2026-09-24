@@ -107,16 +107,36 @@ public class Report extends BaseEntity {
         this.status = ReportStatus.REVISION_REQUESTED;
     }
 
+    /** 코멘트는 상태를 바꾸지 않는다. 작성 중이거나 이미 끝난 리포트에만 막는다 */
+    public boolean acceptsComment() {
+        return status == ReportStatus.SUBMITTED
+                || status == ReportStatus.IN_REVIEW
+                || status == ReportStatus.REVISION_REQUESTED;
+    }
+
+    /** 제출 취소 — 리뷰가 시작되기 전(SUBMITTED)에만 */
+    public void withdraw() {
+        requireStatus(ReportStatus.SUBMITTED);
+        this.status = ReportStatus.DRAFT;
+        // submittedAt 기록 유지 - Audit Trail
+    }
+
     public void resubmit() {
         requireStatus(ReportStatus.REVISION_REQUESTED);
         this.status = ReportStatus.SUBMITTED;
         this.submittedAt = LocalDateTime.now();
     }
 
+    /**
+     * 승인된 리포트만 잠근다. <em>누가</em> 편집할 수 있는지는 상태에 따라 다르므로
+     * (SUBMITTED / IN_REVIEW 는 PM·ADMIN 만)
+     */
     public void updateDraft(LocalDate visitDate, LocalDate visitEndDate, VisitType visitType,
                             String purpose, String visitLocation, LocalDate nextVisitDate,
                             User coMonitor) {
-        requireStatus(ReportStatus.DRAFT);
+        if (this.status == ReportStatus.APPROVED) {
+            throw new BusinessException(ErrorCode.REPORT_STATUS_INVALID);
+        }
         if (visitDate != null)     this.visitDate = visitDate;
         // 기간 → 단일 날짜로 되돌릴 수 있어야 하므로 null 을 '지우기'로 받는다
         this.visitEndDate = visitEndDate;

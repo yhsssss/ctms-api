@@ -26,14 +26,30 @@ public class ReviewService {
     private final PdfGenerator pdfGenerator;
     private final StorageService storageService;
 
-    /** 코멘트를 남기며 리뷰 시작 (SUBMITTED → IN_REVIEW) */
+    /** 리뷰 착수 (SUBMITTED → IN_REVIEW). 이 시점부터 CRA는 제출을 취소할 수 없다 */
     @Transactional
-    public void addComment(Long reportId, Long pmId, String comment) {
+    public void startReview(Long reportId, Long pmId) {
         Report report = getReport(reportId);
         ReportStatus fromStatus = report.getStatus();
         report.startReview();
-        historyService.record(report, pmId, ReportAction.COMMENTED,
-                fromStatus, report.getStatus(), comment);
+        historyService.record(report, pmId, ReportAction.REVIEW_STARTED,
+                fromStatus, report.getStatus(), null);
+    }
+
+    /**
+     * 코멘트. 상태를 바꾸지 않으므로 몇 번이든 남길 수 있다.
+     * (예전에는 코멘트가 곧 리뷰 시작이라 한 번밖에 남기지 못했다)
+     */
+    @Transactional
+    public void addComment(Long reportId, Long pmId, String comment) {
+        if (comment == null || comment.isBlank()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        Report report = getReport(reportId);
+        if (!report.acceptsComment()) {
+            throw new BusinessException(ErrorCode.REPORT_STATUS_INVALID);
+        }
+        historyService.record(report, pmId, ReportAction.COMMENTED, null, null, comment);
     }
 
     @Transactional
@@ -49,6 +65,10 @@ public class ReviewService {
 
     @Transactional
     public void requestRevision(Long reportId, Long pmId, String comment) {
+        // 반려는 사유가 없으면 CRA가 무엇을 고쳐야 할지 알 수 없다
+        if (comment == null || comment.isBlank()) {
+            throw new BusinessException(ErrorCode.REVISION_COMMENT_REQUIRED);
+        }
         Report report = getReport(reportId);
         ReportStatus fromStatus = report.getStatus();
         report.requestRevision();

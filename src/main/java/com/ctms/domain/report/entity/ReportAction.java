@@ -9,9 +9,15 @@ public enum ReportAction {
     CREATED,
     /** DRAFT → SUBMITTED. 리뷰 요청 */
     SUBMITTED,
+    /** SUBMITTED → DRAFT. 작성자가 제출을 취소해 다시 편집 가능한 상태로 되돌림 */
+    WITHDRAWN,
+    /** 제출된 리포트를 PM/ADMIN 이 직접 수정. 변경 내용은 제출 스냅샷과 비교해서 본다 */
+    EDITED,
     /** REVISION_REQUESTED → SUBMITTED. 재수정 요청을 받은 뒤 다시 제출 */
     RESUBMITTED,
-    /** PM이 코멘트를 남기며 리뷰 시작 (SUBMITTED → IN_REVIEW) */
+    /** PM이 리뷰 착수 (SUBMITTED → IN_REVIEW) */
+    REVIEW_STARTED,
+    /** 코멘트. 상태를 바꾸지 않으므로 몇 번이든 남길 수 있다 */
     COMMENTED,
     /** PM이 재수정 요청 (IN_REVIEW → REVISION_REQUESTED) */
     REVISION_REQUESTED,

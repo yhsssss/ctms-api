@@ -75,8 +75,27 @@ public class ReportController {
                 req.attendees() != null ? req.attendees().stream()
                         .map(a -> new ReportService.AttendeeInput(a.organization(), a.name(), a.title()))
                         .toList() : List.of(),
-                principal.getId());
+                req.changeReason(), principal.getId());
         return ApiResponse.ok(ReportResponse.from(report));
+    }
+
+    /** 제출 취소 — 리뷰 시작 전에 작성자가 되돌려 다시 편집 가능한 상태로 전환 */
+    @PostMapping("/{reportId}/withdraw")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
+    public ApiResponse<Void> withdraw(@PathVariable Long reportId,
+                                      @AuthenticationPrincipal UserPrincipal principal) {
+        reportService.withdraw(reportId, principal.getId());
+        return ApiResponse.ok();
+    }
+
+    /** 마지막 제출본 — 화면에서 현재 상태와 비교해 변경된 칸을 표시 (contents changes) */
+    @GetMapping("/{reportId}/snapshot")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
+    public ApiResponse<SnapshotResponse> getSnapshot(@PathVariable Long reportId,
+                                                     @AuthenticationPrincipal UserPrincipal principal) {
+        return ApiResponse.ok(reportService.getLatestSnapshot(reportId, principal.getId())
+                .map(SnapshotResponse::from)
+                .orElse(null));
     }
 
     @DeleteMapping("/{reportId}")
@@ -122,6 +141,15 @@ public class ReportController {
             @AuthenticationPrincipal UserPrincipal principal) {
         return ApiResponse.ok(
                 reportService.search(null, null, null, "SUBMITTED", null, principal.getId()));
+    }
+
+    /** Start Review — PM이 리뷰 시작. 이후 CRA는 제출을 취소 불가 */
+    @PostMapping("/{reportId}/review/start")
+    @PreAuthorize("hasRole('PM')")
+    public ApiResponse<Void> startReview(@PathVariable Long reportId,
+                                         @AuthenticationPrincipal UserPrincipal principal) {
+        reviewService.startReview(reportId, principal.getId());
+        return ApiResponse.ok();
     }
 
     @PostMapping("/{reportId}/review/comment")
@@ -170,10 +198,19 @@ public class ReportController {
             LocalDate visitDate, LocalDate visitEndDate,
             VisitType visitType, String purpose, String visitLocation,
             LocalDate nextVisitDate, Long coMonitorId,
-            List<AnswerInput> answers, List<AttendeeInput> attendees) {
+            List<AnswerInput> answers, List<AttendeeInput> attendees,
+            /** 리뷰 중(SUBMITTED / IN_REVIEW)인 리포트를 고칠 때만 필수 */
+            String changeReason) {
         /** fieldId는 템플릿 조회 응답의 question.fields[].id */
         public record AnswerInput(Long fieldId, String value) {}
         public record AttendeeInput(String organization, String name, String title) {}
+    }
+
+    /** payload는 제출 시점의 헤더/답변/참석자를 담은 JSON 문자열 그대로 내려준다 */
+    public record SnapshotResponse(int seq, String payload, LocalDateTime createDttm) {
+        static SnapshotResponse from(ReportSnapshot s) {
+            return new SnapshotResponse(s.getSeq(), s.getPayload(), s.getCreateDttm());
+        }
     }
 
     public record HistoryResponse(Long id, String action, String actorName,

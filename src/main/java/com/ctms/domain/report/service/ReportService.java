@@ -4,6 +4,7 @@ import com.ctms.common.exception.BusinessException;
 import com.ctms.common.exception.ErrorCode;
 import com.ctms.domain.report.dto.ReportSummaryDto;
 import com.ctms.domain.report.entity.*;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.ctms.domain.report.repository.*;
 import com.ctms.domain.site.entity.Site;
 import com.ctms.domain.site.repository.SiteRepository;
@@ -29,7 +30,10 @@ import org.springframework.web.multipart.MultipartFile;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -49,6 +53,7 @@ public class ReportService {
     private final ReportAnswerRepository answerRepository;
     private final ReportAttendeeRepository attendeeRepository;
     private final ReportHistoryRepository historyRepository;
+    private final ReportSnapshotRepository snapshotRepository;
     private final ReportAttachmentRepository attachmentRepository;
     private final ReportMapper reportMapper;
     private final StudyRepository studyRepository;
@@ -71,6 +76,10 @@ public class ReportService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.SITE_NOT_FOUND));
         if (!site.isOfficial()) {
             throw new BusinessException(ErrorCode.SITE_NOT_OFFICIAL);
+        }
+        // 템플릿이 없으면 Report 새로 만들기 불가
+        if (templateRepository.findByStudyIdAndReportTypeAndIsActiveTrue(studyId, reportType).isEmpty()) {
+            throw new BusinessException(ErrorCode.REPORT_TEMPLATE_REQUIRED);
         }
 
         // 리포트 작성자 => 해당 스터디 - Site 담당 CRA
@@ -101,9 +110,15 @@ public class ReportService {
     public Report saveDraft(Long reportId, LocalDate visitDate, LocalDate visitEndDate,
                             VisitType visitType,
                             String purpose, String visitLocation, LocalDate nextVisitDate, Long coMonitorId,
-                            List<AnswerInput> answers, List<AttendeeInput> attendees, Long actorId) {
+                            List<AnswerInput> answers, List<AttendeeInput> attendees,
+                            String changeReason, Long actorId) {
         Report report = getById(reportId);
-        requireWriteAccess(report, actorId);
+        User actor = requireWriteAccess(report, actorId);
+        boolean underReview = requireEditableBy(report, actor);
+        // 리뷰 중인 리포트를 고치는 것이면 사유를 받도록
+        if (underReview && (changeReason == null || changeReason.isBlank())) {
+            throw new BusinessException(ErrorCode.CHANGE_REASON_REQUIRED);
+        }
         if (visitEndDate != null && visitDate != null && visitEndDate.isBefore(visitDate)) {
             throw new BusinessException(ErrorCode.VISIT_DATE_RANGE_INVALID);
         }
@@ -114,7 +129,45 @@ public class ReportService {
         saveAnswers(report, answers);
         saveAttendees(report, attendees);
         reportRepository.bumpUpdateDttm(reportId);
+        // 리뷰 중인 리포트를 고친 것은 이력에 남기도록
+        if (underReview) {
+            historyService.record(report, actorId, ReportAction.EDITED, null, null, changeReason);
+        }
         return report;
+    }
+
+    /**
+     * 상태별 편집 권한.
+     * <ul>
+     *   <li>DRAFT / REVISION_REQUESTED — 담당 CRA와 PM·ADMIN</li>
+     *   <li>SUBMITTED / IN_REVIEW — PM·ADMIN 만. CRA는 제출을 취소해야 고칠 수 있다</li>
+     *   <li>APPROVED — 아무도 못 고친다 (엔티티에서 막는다)</li>
+     * </ul>
+     * @return 리뷰 중인 리포트를 고치는 중이면 true (이력과 변경 사유가 필요한 경우)
+     */
+    private boolean requireEditableBy(Report report, User actor) {
+        ReportStatus status = report.getStatus();
+        if (status == ReportStatus.DRAFT || status == ReportStatus.REVISION_REQUESTED) {
+            return false;   // 작성 구간 — requireWriteAccess 로 충분하다
+        }
+        // 제출됐지만 아직 아무도 리뷰를 시작하지 않은 상태에서는 누구도 고칠 수 없다.
+        // PM이 고치려면 먼저 리뷰에 착수해야 한다 (SUBMITTED → IN_REVIEW).
+        if (status != ReportStatus.IN_REVIEW
+                || (actor.getRole() != Role.PM && actor.getRole() != Role.ADMIN)) {
+            throw new BusinessException(ErrorCode.REPORT_LOCKED_FOR_REVIEW);
+        }
+        return true;
+    }
+
+    /** 제출 취소 — SUBMITTED 상태에서만. 되돌린 뒤에도 제출 스냅샷은 그대로 남는다 */
+    @Transactional
+    public void withdraw(Long reportId, Long actorId) {
+        Report report = getById(reportId);
+        requireWriteAccess(report, actorId);
+        ReportStatus fromStatus = report.getStatus();
+        report.withdraw();
+        historyService.record(report, actorId, ReportAction.WITHDRAWN,
+                fromStatus, report.getStatus(), null);
     }
 
     /**
@@ -137,6 +190,57 @@ public class ReportService {
             action = ReportAction.SUBMITTED;
         }
         historyService.record(report, actorId, action, fromStatus, report.getStatus(), null);
+        saveSnapshot(report);
+    }
+
+    /**
+     * 제출 시점의 리포트 전체를 snpshot 저장..
+     */
+    private void saveSnapshot(Report report) {
+        Map<String, Object> header = new LinkedHashMap<>();
+        header.put("visitDate", asText(report.getVisitDate()));
+        header.put("visitEndDate", asText(report.getVisitEndDate()));
+        header.put("visitType", report.getVisitType() != null ? report.getVisitType().name() : null);
+        header.put("purpose", report.getPurpose());
+        header.put("visitLocation", report.getVisitLocation());
+        header.put("nextVisitDate", asText(report.getNextVisitDate()));
+        header.put("coMonitorName", report.getCoMonitor() != null ? report.getCoMonitor().getName() : null);
+
+        // 답변은 fieldId 를 키로 — 화면이 입력칸 단위로 그려지므로 그대로 대조할 수 있다
+        Map<String, String> answers = new LinkedHashMap<>();
+        answerRepository.findByReportId(report.getId())
+                .forEach(a -> answers.put(String.valueOf(a.getField().getId()), a.getValue()));
+
+        List<Map<String, String>> attendees = attendeeRepository.findByReportId(report.getId()).stream()
+                .map(a -> Map.of(
+                        "organization", String.valueOf(a.getOrganization()),
+                        "name", String.valueOf(a.getName()),
+                        "title", String.valueOf(a.getTitle())))
+                .toList();
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("header", header);
+        payload.put("answers", answers);
+        payload.put("attendees", attendees);
+
+        try {
+            int seq = snapshotRepository.findMaxSeq(report.getId()).orElse(0) + 1;
+            snapshotRepository.save(
+                    ReportSnapshot.of(report, seq, objectMapper.writeValueAsString(payload)));
+        } catch (JsonProcessingException e) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+    }
+
+    private static String asText(LocalDate date) {
+        return date != null ? date.toString() : null;
+    }
+
+    /** 현재 상태와 비교할 기준이 되는 가장 최근 제출본 */
+    @Transactional(readOnly = true)
+    public Optional<ReportSnapshot> getLatestSnapshot(Long reportId, Long actorId) {
+        requireReadAccess(getById(reportId), actorId);
+        return snapshotRepository.findFirstByReportIdOrderBySeqDesc(reportId);
     }
 
     @Transactional
@@ -153,6 +257,7 @@ public class ReportService {
         attachmentRepository.deleteByReportId(reportId);
         // 리포트가 하드 삭제라 이력도 같이 지워야 함 (FK). 삭제 자체는 감사에 남지 않음 — CLAUDE.md의 Known gap 참고
         historyRepository.deleteByReportId(reportId);
+        snapshotRepository.deleteByReportId(reportId);
         reportRepository.deleteById(reportId);
     }
 
@@ -168,21 +273,34 @@ public class ReportService {
     @Transactional(readOnly = true)
     public List<ReportSummaryDto> search(Long studyId, Long siteId, String reportType,
                                          String status, Long craId, Long actorId) {
-        return reportMapper.findReportsByCondition(
-                studyId, siteId, reportType, status, craId, visibleStudyIds(actorId));
+        ReportScope scope = scopeFor(actorId);
+        return reportMapper.findReportsByCondition(studyId, siteId, reportType, status, craId,
+                scope.studyIds(), scope.craId(), scope.excludeDraft());
     }
 
     /**
-     * 리포트를 열람할 수 있는 스터디 범위.
-     * CRA는 자신이 study_member 인 스터디만 — 담당 사이트가 아니라 스터디 단위라,
-     * 같은 스터디 안 다른 CRA의 리포트도 보인다(쓰기는 여전히 담당 사이트로만 제한).
-     * ADMIN/PM은 제한 없음을 뜻하는 null 을 돌려준다.
+     * 역할별 리포트 열람 범위.
+     * <ul>
+     *   <li>CRA — 소속 스터디 <em>이면서</em> 본인이 담당인 리포트만</li>
+     *   <li>PM — 전체, 단 남이 작성 중인 DRAFT 는 제외</li>
+     *   <li>ADMIN — 제한 없음</li>
+     * </ul>
+     * studyIds / craId 가 null 이면 그 조건을 걸지 않는다는 뜻이다.
      */
-    private List<Long> visibleStudyIds(Long actorId) {
+    public record ReportScope(List<Long> studyIds, Long craId, boolean excludeDraft) {}
+
+    /** 대시보드 집계도 목록과 같은 범위를 써야 숫자와 목록이 어긋나지 않는다 */
+    @Transactional(readOnly = true)
+    public ReportScope scopeFor(Long actorId) {
         User actor = userRepository.findById(actorId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-        if (actor.getRole() != Role.CRA) return null;
-        return studyMemberRepository.findStudyIdsByUserId(actorId);
+        if (actor.getRole() == Role.CRA) {
+            return new ReportScope(studyMemberRepository.findStudyIdsByUserId(actorId), actorId, false);
+        }
+        if (actor.getRole() == Role.PM) {
+            return new ReportScope(null, null, true);
+        }
+        return new ReportScope(null, null, false);
     }
 
     /** 리포트에 딸린 하위 자원(이력 등)을 읽기 전 호출 */
@@ -193,8 +311,13 @@ public class ReportService {
 
     /** 단건 열람 가드 — 목록만 좁히면 URL 직접 입력으로 우회되므로 상세에도 건다 */
     private void requireReadAccess(Report report, Long actorId) {
-        List<Long> visible = visibleStudyIds(actorId);
-        if (visible != null && !visible.contains(report.getStudy().getId())) {
+        ReportScope scope = scopeFor(actorId);
+        boolean outOfStudy = scope.studyIds() != null
+                && !scope.studyIds().contains(report.getStudy().getId());
+        boolean notMine = scope.craId() != null
+                && !scope.craId().equals(report.getCra().getId());
+        boolean hiddenDraft = scope.excludeDraft() && report.getStatus() == ReportStatus.DRAFT;
+        if (outOfStudy || notMine || hiddenDraft) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
     }
