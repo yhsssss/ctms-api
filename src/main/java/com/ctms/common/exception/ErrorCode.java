@@ -62,9 +62,13 @@ public enum ErrorCode {
     REPORT_NOT_APPROVED(HttpStatus.BAD_REQUEST, "Only approved reports can be downloaded as PDF"),
     VISIT_DATE_RANGE_INVALID(HttpStatus.BAD_REQUEST, "Visit end date cannot be earlier than the start date"),
     SITE_CRA_NOT_ASSIGNED(HttpStatus.CONFLICT, "No CRA is assigned to this site in the study. Assign one first."),
+    REPORT_TEMPLATE_REQUIRED(HttpStatus.CONFLICT, "This study has no active template for this report type. Create one first."),
     NOT_ASSIGNED_CRA(HttpStatus.FORBIDDEN, "Only the CRA assigned to this site can write this report"),
     ANSWER_VALUE_INVALID(HttpStatus.BAD_REQUEST, "Answer value does not match the field's answer type"),
     REQUIRED_ANSWER_MISSING(HttpStatus.BAD_REQUEST, "Cannot submit: some required questions are unanswered"),
+    REPORT_LOCKED_FOR_REVIEW(HttpStatus.CONFLICT, "This report is under review. Withdraw the submission to edit it."),
+    CHANGE_REASON_REQUIRED(HttpStatus.BAD_REQUEST, "A reason is required when editing a report that is under review"),
+    REVISION_COMMENT_REQUIRED(HttpStatus.BAD_REQUEST, "Explain what needs to be revised before sending the report back"),
 
     // File
     FILE_UPLOAD_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "File upload failed"),
