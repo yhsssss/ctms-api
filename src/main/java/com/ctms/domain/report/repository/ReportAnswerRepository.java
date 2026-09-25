@@ -22,6 +22,19 @@ public interface ReportAnswerRepository extends JpaRepository<ReportAnswer, Long
            """)
     List<ReportAnswer> findByReportId(@Param("reportId") Long reportId);
 
+    /**
+     * PDF 렌더링용 — 섹션 제목까지 필요해 한 단계 더 fetch 함.
+     */
+    @Query("""
+           SELECT a FROM ReportAnswer a
+           JOIN FETCH a.field f
+           JOIN FETCH f.question q
+           LEFT JOIN FETCH q.section s
+           WHERE a.report.id = :reportId
+           ORDER BY COALESCE(s.orderIndex, 9999), s.id, q.orderIndex, f.orderIndex
+           """)
+    List<ReportAnswer> findByReportIdWithSection(@Param("reportId") Long reportId);
+
     Optional<ReportAnswer> findByReportIdAndFieldId(Long reportId, Long fieldId);
 
     void deleteByReportId(Long reportId);

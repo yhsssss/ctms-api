@@ -5,6 +5,7 @@ import com.ctms.common.exception.BusinessException;
 import com.ctms.common.exception.ErrorCode;
 import com.ctms.domain.site.entity.Site;
 import com.ctms.domain.study.entity.Study;
+import com.ctms.domain.template.entity.ReportTemplate;
 import com.ctms.domain.user.entity.User;
 import jakarta.persistence.*;
 import lombok.*;
@@ -49,6 +50,13 @@ public class Report extends BaseEntity {
     @Column(name = "report_type", nullable = false, length = 10)
     private String reportType;
 
+    /**
+     * 작성 시점의 템플릿 버전을 고정
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "template_id", nullable = false)
+    private ReportTemplate template;
+
     @Builder.Default
     @Column(name = "version_no", nullable = false)
     private Integer versionNo = 1;
@@ -69,14 +77,11 @@ public class Report extends BaseEntity {
     @Column(name = "visit_end_date")
     private LocalDate visitEndDate;
 
-    @Column(columnDefinition = "TEXT")
-    private String purpose;
-
     @Column(name = "visit_location", length = 500)
     private String visitLocation;
 
-    @Column(name = "next_visit_date")
-    private LocalDate nextVisitDate;
+    @Column(name = "additional_comments", columnDefinition = "TEXT")
+    private String additionalComments;
 
     @Column(name = "submitted_at", columnDefinition = "DATETIME(6)")
     private LocalDateTime submittedAt;
@@ -132,8 +137,7 @@ public class Report extends BaseEntity {
      * (SUBMITTED / IN_REVIEW 는 PM·ADMIN 만)
      */
     public void updateDraft(LocalDate visitDate, LocalDate visitEndDate, VisitType visitType,
-                            String purpose, String visitLocation, LocalDate nextVisitDate,
-                            User coMonitor) {
+                            String visitLocation, String additionalComments, User coMonitor) {
         if (this.status == ReportStatus.APPROVED) {
             throw new BusinessException(ErrorCode.REPORT_STATUS_INVALID);
         }
@@ -141,9 +145,8 @@ public class Report extends BaseEntity {
         // 기간 → 단일 날짜로 되돌릴 수 있어야 하므로 null 을 '지우기'로 받는다
         this.visitEndDate = visitEndDate;
         if (visitType != null)     this.visitType = visitType;
-        if (purpose != null)       this.purpose = purpose;
-        this.visitLocation = visitLocation;   // null = clear is intentional
-        if (nextVisitDate != null) this.nextVisitDate = nextVisitDate;
+        this.visitLocation = visitLocation;          // null = clear is intentional
+        this.additionalComments = additionalComments; // null = clear is intentional
         this.coMonitor = coMonitor;
     }
 

@@ -13,6 +13,7 @@ import com.ctms.domain.study.repository.StudyRepository;
 import com.ctms.domain.study.entity.StudySite;
 import com.ctms.domain.study.repository.StudyMemberRepository;
 import com.ctms.domain.study.repository.StudySiteRepository;
+import com.ctms.domain.template.entity.ReportTemplate;
 import com.ctms.domain.template.entity.TemplateQuestionField;
 import com.ctms.domain.template.repository.ReportTemplateRepository;
 import com.ctms.domain.template.repository.TemplateQuestionFieldRepository;
@@ -54,6 +55,7 @@ public class ReportService {
     private final ReportAttendeeRepository attendeeRepository;
     private final ReportHistoryRepository historyRepository;
     private final ReportSnapshotRepository snapshotRepository;
+    private final ReportActionItemRepository actionItemRepository;
     private final ReportAttachmentRepository attachmentRepository;
     private final ReportMapper reportMapper;
     private final StudyRepository studyRepository;
@@ -77,14 +79,23 @@ public class ReportService {
         if (!site.isOfficial()) {
             throw new BusinessException(ErrorCode.SITE_NOT_OFFICIAL);
         }
-        // 템플릿이 없으면 Report 새로 만들기 불가
-        if (templateRepository.findByStudyIdAndReportTypeAndIsActiveTrue(studyId, reportType).isEmpty()) {
-            throw new BusinessException(ErrorCode.REPORT_TEMPLATE_REQUIRED);
-        }
+        // 템플릿이 없으면 리포트를 만들 수 없음.
+        // 여기서 잡은 버전을 리포트에 고정 — 이후 템플릿이 바뀌어도 이 보고서는 그대로
+        ReportTemplate template = templateRepository
+                .findByStudyIdAndReportTypeAndIsActiveTrue(studyId, reportType)
+                .orElseThrow(() -> new BusinessException(ErrorCode.REPORT_TEMPLATE_REQUIRED));
 
         // 리포트 작성자 => 해당 스터디 - Site 담당 CRA
         User assignedCra = requireAssignedCra(studyId, siteId);
-        requireAssignedCraOrManager(actorId, assignedCra);
+        User actor = userRepository.findById(actorId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        /*
+         * PM 은 리포트를 생성 불가
+         */
+        if (actor.getRole() == Role.PM) {
+            throw new BusinessException(ErrorCode.REPORT_CREATE_CRA_ONLY);
+        }
+        requireAssignedCraOrManager(actor, assignedCra);
 
         // 권한 확인 뒤에 검사함 — 권한 없는 사용자에게 리포트 존재 여부를 알리지 않기 위해
         if (SINGLE_PER_SITE_TYPES.contains(reportType)
@@ -96,7 +107,7 @@ public class ReportService {
 
         Report report = Report.builder()
                 .study(study).site(site).cra(assignedCra)
-                .reportType(reportType).versionNo(nextVersion)
+                .reportType(reportType).template(template).versionNo(nextVersion)
                 .visitType(visitType)
                 .status(ReportStatus.DRAFT)
                 .build();
@@ -109,8 +120,9 @@ public class ReportService {
     @Transactional
     public Report saveDraft(Long reportId, LocalDate visitDate, LocalDate visitEndDate,
                             VisitType visitType,
-                            String purpose, String visitLocation, LocalDate nextVisitDate, Long coMonitorId,
+                            String visitLocation, String additionalComments, Long coMonitorId,
                             List<AnswerInput> answers, List<AttendeeInput> attendees,
+                            List<ActionItemInput> actionItems,
                             String changeReason, Long actorId) {
         Report report = getById(reportId);
         User actor = requireWriteAccess(report, actorId);
@@ -124,10 +136,11 @@ public class ReportService {
         }
         User coMonitor = coMonitorId != null
                 ? userRepository.findById(coMonitorId).orElse(null) : null;
-        report.updateDraft(visitDate, visitEndDate, visitType, purpose, visitLocation,
-                nextVisitDate, coMonitor);
+        report.updateDraft(visitDate, visitEndDate, visitType, visitLocation,
+                additionalComments, coMonitor);
         saveAnswers(report, answers);
         saveAttendees(report, attendees);
+        saveActionItems(report, actionItems);
         reportRepository.bumpUpdateDttm(reportId);
         // 리뷰 중인 리포트를 고친 것은 이력에 남기도록
         if (underReview) {
@@ -201,9 +214,8 @@ public class ReportService {
         header.put("visitDate", asText(report.getVisitDate()));
         header.put("visitEndDate", asText(report.getVisitEndDate()));
         header.put("visitType", report.getVisitType() != null ? report.getVisitType().name() : null);
-        header.put("purpose", report.getPurpose());
         header.put("visitLocation", report.getVisitLocation());
-        header.put("nextVisitDate", asText(report.getNextVisitDate()));
+        header.put("additionalComments", report.getAdditionalComments());
         header.put("coMonitorName", report.getCoMonitor() != null ? report.getCoMonitor().getName() : null);
 
         // 답변은 fieldId 를 키로 — 화면이 입력칸 단위로 그려지므로 그대로 대조할 수 있다
@@ -258,6 +270,7 @@ public class ReportService {
         // 리포트가 하드 삭제라 이력도 같이 지워야 함 (FK). 삭제 자체는 감사에 남지 않음 — CLAUDE.md의 Known gap 참고
         historyRepository.deleteByReportId(reportId);
         snapshotRepository.deleteByReportId(reportId);
+        actionItemRepository.deleteByReportId(reportId);
         reportRepository.deleteById(reportId);
     }
 
@@ -339,10 +352,12 @@ public class ReportService {
         requireReadAccess(report, actorId);
         List<ReportAnswer> answers = answerRepository.findByReportId(reportId);
         List<ReportAttendee> attendees = attendeeRepository.findByReportId(reportId);
-        return new ReportDetailData(report, answers, attendees);
+        List<ReportActionItem> actionItems = actionItemRepository.findByReportIdOrderByOrderIndex(reportId);
+        return new ReportDetailData(report, answers, attendees, actionItems);
     }
 
-    public record ReportDetailData(Report report, List<ReportAnswer> answers, List<ReportAttendee> attendees) {}
+    public record ReportDetailData(Report report, List<ReportAnswer> answers,
+                                   List<ReportAttendee> attendees, List<ReportActionItem> actionItems) {}
 
     @Transactional(readOnly = true)
     public List<ReportAnswer> getAnswers(Long reportId) {
@@ -461,20 +476,17 @@ public class ReportService {
      * active 템플릿이 없으면 검증할 기준이 없으므로 건너뜀.
      */
     private void requireRequiredAnswers(Report report) {
-        templateRepository
-                .findByStudyIdAndReportTypeAndIsActiveTrue(report.getStudy().getId(), report.getReportType())
-                .ifPresent(template -> {
-                    Set<Long> answered = answerRepository.findByReportId(report.getId()).stream()
-                            .filter(a -> a.getValue() != null && !a.getValue().isBlank())
-                            .map(a -> a.getField().getId())
-                            .collect(Collectors.toSet());
-                    boolean missing = fieldRepository.findActiveByTemplateId(template.getId()).stream()
-                            .filter(TemplateQuestionField::isRequired)
-                            .anyMatch(f -> !answered.contains(f.getId()));
-                    if (missing) {
-                        throw new BusinessException(ErrorCode.REQUIRED_ANSWER_MISSING);
-                    }
-                });
+        Set<Long> answered = answerRepository.findByReportId(report.getId()).stream()
+                .filter(a -> a.getValue() != null && !a.getValue().isBlank())
+                .map(a -> a.getField().getId())
+                .collect(Collectors.toSet());
+        // 작성 시점에 고정된 템플릿 기준. 새 버전이 나와도 기준은 그대로
+        boolean missing = fieldRepository.findActiveByTemplateId(report.getTemplate().getId()).stream()
+                .filter(TemplateQuestionField::isRequired)
+                .anyMatch(f -> !answered.contains(f.getId()));
+        if (missing) {
+            throw new BusinessException(ErrorCode.REQUIRED_ANSWER_MISSING);
+        }
     }
 
     private void saveAttendees(Report report, List<AttendeeInput> attendees) {
@@ -483,7 +495,20 @@ public class ReportService {
                 ReportAttendee.of(report, a.organization(), a.name(), a.title())));
     }
 
+    private void saveActionItems(Report report, List<ActionItemInput> items) {
+        // 참석자와 같은 방식 — 매번 통째로 교체
+        actionItemRepository.deleteByReportId(report.getId());
+        int order = 0;
+        for (ActionItemInput i : items) {
+            actionItemRepository.save(ReportActionItem.of(report, i.identifiedDate(), i.description(),
+                    i.interimDescription(), i.assignedTo(), i.status(), i.resolvedDate(), order++));
+        }
+    }
+
     public record AttendeeInput(String organization, String name, String title) {}
+    public record ActionItemInput(LocalDate identifiedDate, String description,
+                                  String interimDescription, String assignedTo,
+                                  String status, LocalDate resolvedDate) {}
     /** fieldId는 template_question_field.id — 질문이 아니라 입력칸 단위로 답변이 저장됨 */
     public record AnswerInput(Long fieldId, String value) {}
 }

@@ -44,8 +44,9 @@ public class ReportController {
                 reportService.search(studyId, siteId, reportType, status, craId, principal.getId()));
     }
 
+    /** Create New Report */
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CRA')")
     public ApiResponse<ReportResponse> createDraft(@Valid @RequestBody CreateReportRequest req,
                                                    @AuthenticationPrincipal UserPrincipal principal) {
         Report report = reportService.createDraft(req.studyId(), req.siteId(), req.reportType(),
@@ -58,7 +59,8 @@ public class ReportController {
     public ApiResponse<ReportDetailResponse> getDetail(@PathVariable Long reportId,
                                                        @AuthenticationPrincipal UserPrincipal principal) {
         ReportService.ReportDetailData data = reportService.getDetailData(reportId, principal.getId());
-        return ApiResponse.ok(ReportDetailResponse.from(data.report(), data.answers(), data.attendees()));
+        return ApiResponse.ok(ReportDetailResponse.from(
+                data.report(), data.answers(), data.attendees(), data.actionItems()));
     }
 
     @PutMapping("/{reportId}/draft")
@@ -68,12 +70,16 @@ public class ReportController {
                                                  @AuthenticationPrincipal UserPrincipal principal) {
         Report report = reportService.saveDraft(reportId, req.visitDate(), req.visitEndDate(),
                 req.visitType(),
-                req.purpose(), req.visitLocation(), req.nextVisitDate(), req.coMonitorId(),
+                req.visitLocation(), req.additionalComments(), req.coMonitorId(),
                 req.answers() != null ? req.answers().stream()
                         .map(a -> new ReportService.AnswerInput(a.fieldId(), a.value()))
                         .toList() : List.of(),
                 req.attendees() != null ? req.attendees().stream()
                         .map(a -> new ReportService.AttendeeInput(a.organization(), a.name(), a.title()))
+                        .toList() : List.of(),
+                req.actionItems() != null ? req.actionItems().stream()
+                        .map(i -> new ReportService.ActionItemInput(i.identifiedDate(), i.description(),
+                                i.interimDescription(), i.assignedTo(), i.status(), i.resolvedDate()))
                         .toList() : List.of(),
                 req.changeReason(), principal.getId());
         return ApiResponse.ok(ReportResponse.from(report));
@@ -196,14 +202,17 @@ public class ReportController {
 
     public record SaveDraftRequest(
             LocalDate visitDate, LocalDate visitEndDate,
-            VisitType visitType, String purpose, String visitLocation,
-            LocalDate nextVisitDate, Long coMonitorId,
+            VisitType visitType, String visitLocation, String additionalComments, Long coMonitorId,
             List<AnswerInput> answers, List<AttendeeInput> attendees,
+            List<ActionItemInput> actionItems,
             /** 리뷰 중(SUBMITTED / IN_REVIEW)인 리포트를 고칠 때만 필수 */
             String changeReason) {
         /** fieldId는 템플릿 조회 응답의 question.fields[].id */
         public record AnswerInput(Long fieldId, String value) {}
         public record AttendeeInput(String organization, String name, String title) {}
+        public record ActionItemInput(LocalDate identifiedDate, String description,
+                                      String interimDescription, String assignedTo,
+                                      String status, LocalDate resolvedDate) {}
     }
 
     /** payload는 제출 시점의 헤더/답변/참석자를 담은 JSON 문자열 그대로 내려준다 */
@@ -241,7 +250,7 @@ public class ReportController {
     public record ReportDetailResponse(
             // ── Core ──────────────────────────────────────────────────────
             Long id, Long studyId, String studyTitle, Long siteId, String siteName,
-            String reportType, Integer versionNo, String status,
+            String reportType, Long templateId, Integer versionNo, String status,
             // ── Study Information (header) ─────────────────────────────
             String client, String protocolNo, String projectCd,
             String drug, String studyPopulation,
@@ -250,15 +259,20 @@ public class ReportController {
             // ── Trip Information ───────────────────────────────────────
             String visitType, String visitDate, String visitEndDate, String visitLocation,
             String monitorName, Long coMonitorId, String coMonitorName,
-            // ── Other ─────────────────────────────────────────────────
-            String purpose, String nextVisitDate,
-            List<AnswerDto> answers, List<AttendeeDto> attendees) {
+            String additionalComments,
+            List<AnswerDto> answers, List<AttendeeDto> attendees,
+            List<ActionItemDto> actionItems) {
 
         /** questionId는 프론트에서 질문 단위로 묶기 위한 것 — 저장 키는 fieldId임 */
         public record AnswerDto(Long questionId, Long fieldId, String fieldLabel, String value) {}
         public record AttendeeDto(String organization, String name, String title) {}
+        public record ActionItemDto(String identifiedDate, String description,
+                                    String interimDescription, String assignedTo,
+                                    String status, String resolvedDate) {}
 
-        static ReportDetailResponse from(Report r, List<ReportAnswer> answers, List<ReportAttendee> attendees) {
+        static ReportDetailResponse from(Report r, List<ReportAnswer> answers,
+                                         List<ReportAttendee> attendees,
+                                         List<ReportActionItem> actionItems) {
             return new ReportDetailResponse(
                     // Core
                     r.getId(),
@@ -267,6 +281,7 @@ public class ReportController {
                     r.getSite().getId(),
                     r.getSite().getSiteName(),
                     r.getReportType(),
+                    r.getTemplate() != null ? r.getTemplate().getId() : null,
                     r.getVersionNo(),
                     r.getStatus().name(),
                     // Study Information
@@ -287,14 +302,17 @@ public class ReportController {
                     r.getCra().getName(),
                     r.getCoMonitor() != null ? r.getCoMonitor().getId() : null,
                     r.getCoMonitor() != null ? r.getCoMonitor().getName() : null,
-                    // Other
-                    r.getPurpose(),
-                    r.getNextVisitDate() != null ? r.getNextVisitDate().toString() : null,
+                    r.getAdditionalComments(),
                     answers.stream().map(a -> new AnswerDto(
                             a.getField().getQuestion().getId(), a.getField().getId(),
                             a.getField().getFieldLabel(), a.getValue())).toList(),
                     attendees.stream().map(a -> new AttendeeDto(
-                            a.getOrganization(), a.getName(), a.getTitle())).toList()
+                            a.getOrganization(), a.getName(), a.getTitle())).toList(),
+                    actionItems.stream().map(i -> new ActionItemDto(
+                            i.getIdentifiedDate() != null ? i.getIdentifiedDate().toString() : null,
+                            i.getDescription(), i.getInterimDescription(), i.getAssignedTo(),
+                            i.getStatus(),
+                            i.getResolvedDate() != null ? i.getResolvedDate().toString() : null)).toList()
             );
         }
     }
