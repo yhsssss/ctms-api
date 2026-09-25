@@ -32,10 +32,12 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-86400000}
       STORAGE_LOCAL_BASE_PATH: /app/uploads
+      PDF_LOGO_PATH: ${PDF_LOGO_PATH:-/app/branding/logo.png}
     ports:
       - "8080:8080"
     volumes:
       - ctms-uploads:/app/uploads
+      - ./branding:/app/branding:ro
 
 volumes:
   ctms-db-data:
