@@ -157,14 +157,14 @@ CREATE TABLE `report` (
     `cra_id`           BIGINT          NOT NULL                      COMMENT '작성 CRA FK',
     `co_monitor_id`    BIGINT          NULL                          COMMENT '공동 모니터 FK',
     `report_type`      VARCHAR(10)     NOT NULL                      COMMENT 'PSV / SIV / IMV / COV',
+    `template_id`      BIGINT          NOT NULL                      COMMENT '작성 시점에 고정된 템플릿 버전. approved 후에도 바뀌지 않음',
     `version_no`       INT             NOT NULL DEFAULT 1            COMMENT '버전 번호',
     `visit_type`       VARCHAR(20)     NOT NULL                      COMMENT 'on-site / remote',
     `status`           VARCHAR(30)     NOT NULL DEFAULT 'draft',
     `visit_date`       DATE            NULL                          COMMENT '방문일 (기간이면 시작일)',
     `visit_end_date`   DATE            NULL                          COMMENT '방문 종료일. NULL이면 단일 날짜',
-    `purpose`          TEXT            NULL                          COMMENT '방문 목적',
     `visit_location`   VARCHAR(500)    NULL                          COMMENT '방문 장소',
-    `next_visit_date`  DATE            NULL                          COMMENT '다음 방문 예정일',
+    `additional_comments` TEXT          NULL                          COMMENT '추가 코멘트',
     `approved_by`      BIGINT          NULL                          COMMENT '승인 PM FK',
     `submitted_at`     DATETIME(6)     NULL,
     `approved_at`      DATETIME(6)     NULL,
@@ -180,12 +180,30 @@ CREATE TABLE `report` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_report_version` (`site_id`, `study_id`, `report_type`, `version_no`),
     UNIQUE KEY `uk_report_single_visit` (`single_visit_key`),
-    CONSTRAINT `fk_report_study`      FOREIGN KEY (`study_id`)      REFERENCES `study` (`id`),
+    CONSTRAINT `fk_report_study`      FOREIGN KEY (`study_id`)      REFERENCES `study`           (`id`),
+    CONSTRAINT `fk_report_template`   FOREIGN KEY (`template_id`)   REFERENCES `report_template` (`id`),
     CONSTRAINT `fk_report_site`       FOREIGN KEY (`site_id`)       REFERENCES `site`  (`id`),
     CONSTRAINT `fk_report_cra`        FOREIGN KEY (`cra_id`)        REFERENCES `user`  (`id`),
     CONSTRAINT `fk_report_co_monitor` FOREIGN KEY (`co_monitor_id`) REFERENCES `user`  (`id`),
     CONSTRAINT `fk_report_approved`   FOREIGN KEY (`approved_by`)   REFERENCES `user`  (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트';
+
+CREATE TABLE `report_action_item` (
+    `id`                  BIGINT       NOT NULL AUTO_INCREMENT       COMMENT 'PK',
+    `report_id`           BIGINT       NOT NULL,
+    `identified_date`     DATE         NULL                          COMMENT '확인 일자',
+    `description`         TEXT         NULL                          COMMENT '조치 내용',
+    `interim_description` TEXT         NULL                          COMMENT '중간/최종 경과',
+    `assigned_to`         VARCHAR(200) NULL                          COMMENT '담당. Site / Sponsor 등 자유 입력',
+    `status`              VARCHAR(20)  NOT NULL DEFAULT 'OPEN'       COMMENT 'OPEN / RESOLVED',
+    `resolved_date`       DATE         NULL                          COMMENT '해결 일자',
+    `order_index`         INT          NOT NULL DEFAULT 0            COMMENT '표시 순서',
+    `create_dttm`         DATETIME(6)  NOT NULL,
+    `create_user_id`      BIGINT       NULL,
+    PRIMARY KEY (`id`),
+    KEY `ix_rai_report` (`report_id`, `order_index`),
+    CONSTRAINT `fk_rai_report` FOREIGN KEY (`report_id`) REFERENCES `report` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트 조치 항목';
 
 CREATE TABLE `report_answer` (
     `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',

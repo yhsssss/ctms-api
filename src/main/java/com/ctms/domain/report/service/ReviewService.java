@@ -3,28 +3,73 @@ package com.ctms.domain.report.service;
 import com.ctms.common.exception.BusinessException;
 import com.ctms.common.exception.ErrorCode;
 import com.ctms.domain.report.entity.*;
+import com.ctms.domain.report.entity.ReportAttendee;
+import com.ctms.domain.report.entity.ReportActionItem;
+import com.ctms.domain.report.repository.ReportActionItemRepository;
+import com.ctms.domain.report.repository.ReportAnswerRepository;
+import com.ctms.domain.report.repository.ReportAttendeeRepository;
 import com.ctms.domain.report.repository.ReportRepository;
-import com.ctms.domain.report.repository.ReportHistoryRepository;
+import com.ctms.domain.template.entity.AnswerType;
+import com.ctms.domain.template.entity.ReportTemplate;
+import com.ctms.domain.template.entity.TemplateQuestionField;
+import com.ctms.domain.template.service.TemplateService;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ctms.domain.user.entity.User;
 import com.ctms.domain.user.repository.UserRepository;
 import com.ctms.infrastructure.pdf.PdfGenerator;
 import com.ctms.infrastructure.storage.StorageService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.Base64;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ReviewService {
+
+    @Value("${pdf.logo-path:}")
+    private String logoPath;
+    @Value("${pdf.company-name:}")
+    private String companyName;
+    @Value("${pdf.company-address:}")
+    private String companyAddress;
+    @Value("${pdf.company-contact:}")
+    private String companyContact;
 
     private final ReportRepository reportRepository;
     private final ReportHistoryService historyService;
     private final UserRepository userRepository;
     private final PdfGenerator pdfGenerator;
     private final StorageService storageService;
+    private final ReportAnswerRepository answerRepository;
+    private final ReportAttendeeRepository attendeeRepository;
+    private final ReportActionItemRepository actionItemRepository;
+    private final ObjectMapper objectMapper;
+
+    /** 문서 표기 — API 는 ISO 지만 사람이 읽는 문서는 MM/DD/YYYY */
+    private static final DateTimeFormatter US_DATE = DateTimeFormatter.ofPattern("MM/dd/yyyy");
+    private static final DateTimeFormatter APPROVED_AT = DateTimeFormatter.ofPattern("MM/dd/yyyy HH:mm");
+    /** 22Sep2025 — 로케일에 따라 '9월' 이 되지 않도록 ENGLISH 고정 */
+    private static final DateTimeFormatter TEMPLATE_DATE =
+            DateTimeFormatter.ofPattern("ddMMMyyyy", Locale.ENGLISH);
 
     /** 리뷰 착수 (SUBMITTED → IN_REVIEW). 이 시점부터 CRA는 제출을 취소할 수 없다 */
     @Transactional
@@ -90,12 +135,11 @@ public class ReviewService {
             throw new BusinessException(ErrorCode.REPORT_NOT_APPROVED);
         }
 
-        User pm = userRepository.findById(pmId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-
-        String sigBase64 = buildSignatureBase64(pm);
-        String html = buildReportHtml(report, sigBase64);
-        return pdfGenerator.generateFromHtml(html);
+        // 서명은 내려받는 사람이 아니라 실제 승인자의 것이어야 함
+        User approver = report.getApprovedBy();
+        String sigBase64 = approver != null ? buildSignatureBase64(approver) : "";
+        String html = buildReportHtml(report, approver, sigBase64);
+        return pdfGenerator.generateFromHtml(html, buildHeader(report), buildFooter(report));
     }
 
     private Report getReport(Long reportId) {
@@ -109,71 +153,422 @@ public class ReviewService {
         return "data:image/png;base64," + Base64.getEncoder().encodeToString(bytes);
     }
 
-    private String buildReportHtml(Report report, String sigBase64) {
+    private String buildReportHtml(Report report, User approver, String sigBase64) {
         var study = report.getStudy();
         var site = report.getSite();
-        return """
+        JsonNode cfg = headerConfig(report);
+
+        StringBuilder b = new StringBuilder();
+        b.append("""
             <!DOCTYPE html>
             <html>
             <head><meta charset="UTF-8">
             <style>
               body { font-family: Arial, sans-serif; font-size: 12px; margin: 0; }
               h1 { text-align: center; font-size: 18px; }
-              h2 { font-size: 14px; border-bottom: 1px solid #ccc; padding-bottom: 4px; }
-              table { width: 100%%; border-collapse: collapse; margin-bottom: 12px; }
-              td { padding: 4px 8px; border: 1px solid #ddd; }
-              .label { background: #f5f5f5; width: 30%%; font-weight: bold; }
-              .sig { margin-top: 20px; }
+              h2 { font-size: 13px; background: #595959; color: #fff; padding: 4px 8px; margin: 18px 0 6px; }
+              h3 { font-size: 12px; margin: 12px 0 4px; padding: 3px 8px; background: #e8e8e8; }
+              table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+              td, th { padding: 4px 8px; border: 1px solid #ddd; text-align: left; vertical-align: top; }
+              .label { background: #f5f5f5; width: 30%; font-weight: bold; }
+              .q { width: 60%; }
+              .sig { margin-top: 24px; }
               .sig img { max-height: 60px; }
+              .empty { color: #999; }
+              .org { margin: 4px 0 2px; font-weight: bold; }
+              th { background: #595959; color: #fff; font-size: 11px; }
+              .no { width: 6%; text-align: center; }
+              .resp { width: 18%; }
+              .qtext { margin: 0; }
+              .narr { margin: 6px 0 0; font-style: italic; color: #1f4e9c; }
+              .narr-label { margin: 6px 0 0; font-size: 11px; color: #666; }
+              ul { margin: 0 0 6px; padding-left: 18px; }
+              li { margin: 1px 0; }
             </style>
             </head>
             <body>
-            <h1>Clinical Visit Report</h1>
+            """);
 
-            <h2>Study Information</h2>
-            <table>
-              <tr><td class="label">Sponsor</td><td>%s</td></tr>
-              <tr><td class="label">Project Code</td><td>%s</td></tr>
-              <tr><td class="label">Drug</td><td>%s</td></tr>
-              <tr><td class="label">Protocol No.</td><td>%s</td></tr>
-              <tr><td class="label">Study Population</td><td>%s</td></tr>
-            </table>
+        // ── Study Information
+        StringBuilder studyRows = new StringBuilder();
+        row(studyRows, cfg, "studyInfo", "client", "Sponsor", study.getSponsor());
+        row(studyRows, cfg, "studyInfo", "protocolNo", "Protocol No.", study.getProtocolNo());
+        row(studyRows, cfg, "studyInfo", "projectCd", "Project Code", study.getProjectCd());
+        row(studyRows, cfg, "studyInfo", "drug", "Drug", study.getDrug());
+        row(studyRows, cfg, "studyInfo", "studyPopulation", "Study Population", study.getStudyPopulation());
+        section(b, "Study Information", studyRows);
 
-            <h2>Investigator Information</h2>
-            <table>
-              <tr><td class="label">PI Name</td><td>%s</td></tr>
-              <tr><td class="label">Site Address</td><td>%s</td></tr>
-            </table>
+        // ── Investigator Information
+        StringBuilder siteRows = new StringBuilder();
+        row(siteRows, cfg, "siteInfo", "piName", "PI Name", site.getPiName());
+        row(siteRows, cfg, "siteInfo", "siteName", "Site Name", site.getSiteName());
+        row(siteRows, cfg, "siteInfo", "siteNo", "Site No.", site.getSiteCd());
+        row(siteRows, cfg, "siteInfo", "siteAddress", "Site Address", site.getSiteAddress());
+        section(b, "Investigator Information", siteRows);
 
-            <h2>Trip Information</h2>
-            <table>
-              <tr><td class="label">Visit Date</td><td>%s</td></tr>
-              <tr><td class="label">Visit Type</td><td>%s</td></tr>
-              <tr><td class="label">Purpose</td><td>%s</td></tr>
-            </table>
+        // ── Trip Information : 라벨/값이 좌우로 짝지어지는 4열 표
+        b.append("<h2>Trip Information</h2><table>");
+        pairRow(b, cfg,
+                "tripInfo", "dateOfVisit", "Date of Visit", formatVisitDate(report),
+                "tripInfo", "typeOfVisit", "Type of Visit",
+                report.getVisitType() != null ? report.getVisitType().getLabel() : null);
+        pairRow(b, cfg,
+                "tripInfo", "monitor", "Monitor",
+                report.getCra() != null ? report.getCra().getName() : null,
+                "tripInfo", "coMonitor", "Co-Monitor",
+                report.getCoMonitor() != null ? report.getCoMonitor().getName() : null);
+        if (on(cfg, "tripInfo", "visitLocation")) {
+            wideRow(b, "Visit Location", esc(orNa(report.getVisitLocation())));
+        }
+        if (on(cfg, "tripInfo", "visitAttendees")) {
+            wideRow(b, "Visit Attendees", attendeesHtml(report.getId()));
+        }
+        b.append("</table>");
 
-            <div class="sig">
-              <p><strong>Approved by PM</strong> — %s</p>
-              %s
+        // ── 질문과 답변
+        appendAnswers(b, report.getId());
+        appendAdditionalComments(b, report);
+        appendActionItems(b, report.getId());
+
+        // ── 승인 서명
+        b.append("<div class=\"sig\"><p><strong>Approved by</strong> ")
+         .append(esc(approver != null ? approver.getName() : "—"))
+         .append(" — ").append(esc(formatApprovedAt(report.getApprovedAt()))).append("</p>");
+        if (!sigBase64.isEmpty()) {
+            b.append("<img src=\"").append(sigBase64).append("\" />");
+        }
+        b.append("</div></body></html>");
+        return b.toString();
+    }
+
+    /** 리포트 타입별 문서 제목. 모르는 타입이면 일반 제목 */
+    private static String documentTitle(String reportType) {
+        return switch (reportType == null ? "" : reportType) {
+            case "PSV" -> "Pre-Study Visit Report";
+            case "SIV" -> "Site Initiation Visit Report";
+            case "IMV" -> "Interim Monitoring Visit Report";
+            case "COV" -> "Close-Out Visit Report";
+            default -> "Clinical Visit Report";
+        };
+    }
+
+    /** 매 페이지 머리말 — 로고 / 제목 / 방문일 */
+    private String buildHeader(Report report) {
+        String logo = logoDataUri();
+        return """
+            <!-- padding-top 이 종이 위쪽 끝과 제목 사이 여백 -->
+            <div style="width:100%%; font-family:Arial,sans-serif; font-size:15px;
+                        padding:12mm 15mm 0; box-sizing:border-box;">
+              <table style="width:100%%; border:none; border-collapse:collapse;">
+                <tr>
+                  <td style="border:none; width:18%%; vertical-align:middle;">%s</td>
+                  <!-- 가장 긴 제목(Interim Monitoring Visit Report)이 한 줄에 들어가도록
+                       가운데 칸을 넓히고 줄바꿈을 막는다 -->
+                  <td style="border:none; text-align:center; vertical-align:middle;
+                             font-size:22px; font-weight:bold; letter-spacing:0.2px;
+                             white-space:nowrap;">%s</td>
+                  <td style="border:none; width:22%%; text-align:right; vertical-align:middle;">Visit Date: %s</td>
+                </tr>
+              </table>
             </div>
-            </body>
-            </html>
             """.formatted(
-                study.getSponsor(), study.getProjectCd(), study.getDrug(),
-                study.getProtocolNo(), study.getStudyPopulation(),
-                site.getPiName(), site.getSiteAddress(),
-                formatVisitDate(report), report.getVisitType(), report.getPurpose(),
-                report.getApprovedAt(),
-                sigBase64.isEmpty() ? "" : "<img src=\"" + sigBase64 + "\" />"
-        );
+                logo.isEmpty() ? "" : "<img src=\"" + logo + "\" style=\"height:28px;\" />",
+                esc(documentTitle(report.getReportType())),
+                esc(orNa(usDate(report.getVisitDate()))));
+    }
+
+    /**
+     * 문서 좌측 하단의 템플릿 식별 정보 — "{프로젝트코드}_{타입} Report Template {생성일}".
+     * 어느 템플릿 버전으로 쓴 보고서인지 종이에서 확인할 수 있어야 함.
+     */
+    private String templateStamp(Report report) {
+        return reportTemplate(report)
+                .map(t -> {
+                    String projectCd = report.getStudy().getProjectCd();
+                    String prefix = projectCd != null && !projectCd.isBlank() ? projectCd + "_ " : "";
+                    return prefix + report.getReportType() + " Report Template "
+                            + t.getCreateDttm().format(TEMPLATE_DATE);
+                })
+                .orElse("");
+    }
+
+    /** 매 페이지 꼬리말. 페이지 번호는 Chromium 이 채움 */
+    private String buildFooter(Report report) {
+        return """
+            <div style="width:100%%; font-family:Arial,sans-serif; font-size:8px; color:#333;
+                        padding:0 15mm; box-sizing:border-box;">
+              <table style="width:100%%; border:none; border-collapse:collapse;">
+                <tr>
+                  <td style="border:none; width:37%%; font-style:italic;">%s</td>
+                  <td style="border:none; text-align:center;">
+                    Page <span class="pageNumber"></span> of <span class="totalPages"></span>
+                  </td>
+                  <td style="border:none; width:37%%; text-align:right; line-height:1.3;">
+                    %s<br/>%s<br/>%s
+                  </td>
+                </tr>
+              </table>
+            </div>
+            """.formatted(esc(templateStamp(report)),
+                    esc(companyName), esc(companyAddress), esc(companyContact));
+    }
+
+    /** 로고 파일을 data URI 로. 없으면 빈 문자열 — 로고 없이도 문서는 나와야 함 */
+    private String logoDataUri() {
+        if (logoPath == null || logoPath.isBlank()) return "";
+        Path path = Path.of(logoPath);
+        // 로고 미설정도 정상 상태이므로 조용히 넘어감
+        if (!Files.exists(path)) return "";
+        try {
+            byte[] bytes = Files.readAllBytes(path);
+            String ext = logoPath.toLowerCase().endsWith(".jpg")
+                    || logoPath.toLowerCase().endsWith(".jpeg") ? "jpeg" : "png";
+            return "data:image/" + ext + ";base64," + Base64.getEncoder().encodeToString(bytes);
+        } catch (IOException e) {
+            log.warn("PDF 로고를 읽지 못해 로고 없이 렌더함: {}", logoPath);
+            return "";
+        }
+    }
+
+    /** 작성 시점에 고정된 템플릿 — 승인된 보고서의 표기가 나중에 바뀌지 않음 */
+    private Optional<ReportTemplate> reportTemplate(Report report) {
+        return Optional.ofNullable(report.getTemplate());
+    }
+
+    /** 헤더 표시 설정. 템플릿이 없으면 기본값 */
+    private JsonNode headerConfig(Report report) {
+        String raw = reportTemplate(report).map(ReportTemplate::getHeaderConfig).orElse(null);
+        try {
+            return objectMapper.readTree(raw != null ? raw : TemplateService.DEFAULT_HEADER_CONFIG);
+        } catch (JsonProcessingException e) {
+            return objectMapper.createObjectNode();   // 설정이 깨졌으면 아무것도 켜지 않음
+        }
+    }
+
+    /** 설정에 없는 키는 켜진 것으로 봄 — 새 필드가 조용히 사라지지 않도록 */
+    private boolean on(JsonNode cfg, String group, String key) {
+        JsonNode node = cfg.path(group).path(key);
+        return node.isMissingNode() || node.asBoolean(true);
+    }
+
+    private void row(StringBuilder rows, JsonNode cfg, String group, String key,
+                     String label, String value) {
+        if (on(cfg, group, key)) appendRow(rows, label, value);
+    }
+
+    private void appendRow(StringBuilder rows, String label, String value) {
+        rows.append("<tr><td class=\"label\">").append(esc(label)).append("</td><td>")
+            .append(value == null || value.isBlank() ? "<span class=\"empty\">—</span>" : esc(value))
+            .append("</td></tr>");
+    }
+
+    /** 라벨/값 두 쌍을 한 줄에. 꺼진 항목은 자리를 비워 표가 어긋나지 않게 함 */
+    private void pairRow(StringBuilder b, JsonNode cfg,
+                         String g1, String k1, String l1, String v1,
+                         String g2, String k2, String l2, String v2) {
+        boolean left = on(cfg, g1, k1);
+        boolean right = on(cfg, g2, k2);
+        if (!left && !right) return;
+        b.append("<tr>");
+        b.append(left
+                ? "<td class=\"label\">" + esc(l1) + "</td><td>" + esc(orNa(v1)) + "</td>"
+                : "<td class=\"label\"></td><td></td>");
+        b.append(right
+                ? "<td class=\"label\">" + esc(l2) + "</td><td>" + esc(orNa(v2)) + "</td>"
+                : "<td class=\"label\"></td><td></td>");
+        b.append("</tr>");
+    }
+
+    /** 값이 긴 항목은 나머지 3칸을 병합해 한 줄을 다 씀 */
+    private void wideRow(StringBuilder b, String label, String valueHtml) {
+        b.append("<tr><td class=\"label\">").append(esc(label))
+         .append("</td><td colspan=\"3\">").append(valueHtml).append("</td></tr>");
+    }
+
+    /** 문서에서는 빈 칸을 공백이 아니라 N/A 로 표기 */
+    private static String orNa(String value) {
+        return value == null || value.isBlank() ? "N/A" : value;
+    }
+
+    private void section(StringBuilder b, String title, StringBuilder rows) {
+        if (rows.isEmpty()) return;
+        b.append("<h2>").append(esc(title)).append("</h2><table>").append(rows).append("</table>");
+    }
+
+    /**
+     * 참석자를 기관별로 묶어 Trip Information 안의 한 칸에 넣음.
+     * 기관명 아래에 "이름 / 직함" 불릿 — 실제 보고서 양식과 같은 모양.
+     */
+    private String attendeesHtml(Long reportId) {
+        var attendees = attendeeRepository.findByReportId(reportId);
+        if (attendees.isEmpty()) return "N/A";
+
+        // 입력 순서를 유지해야 기관 순서가 작성자 의도대로 나옴
+        Map<String, List<ReportAttendee>> byOrg = attendees.stream()
+                .collect(Collectors.groupingBy(
+                        a -> a.getOrganization() != null ? a.getOrganization() : "",
+                        LinkedHashMap::new, Collectors.toList()));
+
+        StringBuilder html = new StringBuilder();
+        byOrg.forEach((org, members) -> {
+            if (!org.isBlank()) {
+                html.append("<p class=\"org\">").append(esc(org)).append("</p>");
+            }
+            html.append("<ul>");
+            members.forEach(m -> html.append("<li>")
+                    .append(esc(m.getName()))
+                    .append(m.getTitle() != null && !m.getTitle().isBlank()
+                            ? " / " + esc(m.getTitle()) : "")
+                    .append("</li>"));
+            html.append("</ul>");
+        });
+        return html.toString();
+    }
+
+    /**
+     * 템플릿이 아니라 답변에서 출발해 그림 — 그때 답한 내용 그대로 나옴.
+     *
+     * 표는 No / Question / Response 3열 고정. 질문 하나에 입력칸이 여러 개일 수 있으므로
+     * 열을 늘리는 대신 긴 서술(TEXTAREA)은 질문 아래에 깔고 나머지는 Response 칸에 쌓음.
+     */
+    private void appendAnswers(StringBuilder b, Long reportId) {
+        var answers = answerRepository.findByReportIdWithSection(reportId);
+        if (answers.isEmpty()) return;
+
+        b.append("<h2>Items Reviewed and Discussed</h2>");
+
+        // 질문 단위로 묶음 — 한 질문이 한 행
+        Map<Long, List<ReportAnswer>> byQuestion = answers.stream()
+                .collect(Collectors.groupingBy(a -> a.getField().getQuestion().getId(),
+                        LinkedHashMap::new, Collectors.toList()));
+
+        String currentSection = null;
+        boolean tableOpen = false;
+        int no = 1;   // 섹션이 바뀌어도 번호는 이어짐
+
+        for (var entry : byQuestion.entrySet()) {
+            var rows = entry.getValue();
+            var question = rows.get(0).getField().getQuestion();
+            String sectionTitle = question.getSection() != null
+                    ? question.getSection().getSectionTitle() : "";
+
+            if (!sectionTitle.equals(currentSection)) {
+                if (tableOpen) b.append("</table>");
+                if (!sectionTitle.isBlank()) b.append("<h3>").append(esc(sectionTitle)).append("</h3>");
+                b.append("<table><tr><th class=\"no\">No</th><th>Question</th>")
+                 .append("<th class=\"resp\">Response</th></tr>");
+                currentSection = sectionTitle;
+                tableOpen = true;
+            }
+
+            StringBuilder narrative = new StringBuilder();
+            StringBuilder response = new StringBuilder();
+            // 라벨은 Response 칸에 값이 둘 이상일 때만 의미가 있음 (서술 칸은 제외)
+            long valueFieldCount = rows.stream()
+                    .filter(a -> a.getField().getAnswerType() != AnswerType.TEXTAREA)
+                    .count();
+            for (var a : rows) {
+                var field = a.getField();
+                if (field.getAnswerType() == AnswerType.TEXTAREA) {
+                    // 긴 서술은 질문 아래에. 입력칸이 여럿이면 라벨을 앞에 붙임
+                    if (field.getFieldLabel() != null && !field.getFieldLabel().isBlank()) {
+                        narrative.append("<p class=\"narr-label\">")
+                                 .append(esc(field.getFieldLabel())).append("</p>");
+                    }
+                    narrative.append("<p class=\"narr\">")
+                             .append(displayValue(field, a.getValue())).append("</p>");
+                } else {
+                    boolean labelled = valueFieldCount > 1
+                            && field.getFieldLabel() != null && !field.getFieldLabel().isBlank();
+                    response.append("<div>")
+                            .append(labelled ? esc(field.getFieldLabel()) + ": " : "")
+                            .append(displayValue(field, a.getValue()))
+                            .append("</div>");
+                }
+            }
+
+            b.append("<tr><td class=\"no\">").append(no++).append("</td>")
+             .append("<td><p class=\"qtext\">").append(esc(question.getLabel())).append("</p>")
+             .append(narrative).append("</td>")
+             .append("<td class=\"resp\">")
+             .append(response.isEmpty() ? "<span class=\"empty\">—</span>" : response)
+             .append("</td></tr>");
+        }
+        if (tableOpen) b.append("</table>");
+    }
+
+    /** 보고서 말미의 자유 코멘트 */
+    private void appendAdditionalComments(StringBuilder b, Report report) {
+        b.append("<h2>Additional Comments</h2><table><tr><td>")
+         .append(report.getAdditionalComments() == null || report.getAdditionalComments().isBlank()
+                 ? "N/A"
+                 : esc(report.getAdditionalComments()).replace("\n", "<br/>"))
+         .append("</td></tr></table>");
+    }
+
+    /** 조치 항목. 없으면 섹션 자체를 싣지 않음 */
+    private void appendActionItems(StringBuilder b, Long reportId) {
+        var items = actionItemRepository.findByReportIdOrderByOrderIndex(reportId);
+        if (items.isEmpty()) return;
+
+        b.append("<h2>Action Items</h2><table>")
+         .append("<tr><th>Identified Date</th><th>Description</th><th>Interim/Final Description</th>")
+         .append("<th>Assigned to</th><th>Status and Resolved Date</th></tr>");
+        for (ReportActionItem i : items) {
+            String status = "RESOLVED".equalsIgnoreCase(i.getStatus()) ? "Resolved" : "Open";
+            String resolved = i.getResolvedDate() != null
+                    ? status + " (" + usDate(i.getResolvedDate()) + ")" : status;
+            b.append("<tr><td>").append(esc(orNa(usDate(i.getIdentifiedDate()))))
+             .append("</td><td>").append(esc(orNa(i.getDescription())))
+             .append("</td><td>").append(esc(orNa(i.getInterimDescription())))
+             .append("</td><td>").append(esc(orNa(i.getAssignedTo())))
+             .append("</td><td>").append(esc(resolved)).append("</td></tr>");
+        }
+        b.append("</table>");
+    }
+
+    /** 저장값을 사람이 읽는 형태로. MULTI_SELECT 는 JSON 배열, DATE 는 ISO 로 저장됨 */
+    private String displayValue(TemplateQuestionField field, String raw) {
+        if (raw == null || raw.isBlank()) return "<span class=\"empty\">—</span>";
+        if (field.getAnswerType() == AnswerType.MULTI_SELECT) {
+            try {
+                List<String> picked = objectMapper.readValue(raw, new TypeReference<List<String>>() {});
+                return esc(String.join(", ", picked));
+            } catch (JsonProcessingException e) {
+                return esc(raw);
+            }
+        }
+        if (field.getAnswerType() == AnswerType.DATE) {
+            return esc(usDate(LocalDate.parse(raw)));
+        }
+        return esc(raw).replace("\n", "<br/>");
+    }
+
+    /** 승인 시각. ISO 타임스탬프를 그대로 노출하지 않음 */
+    private static String formatApprovedAt(java.time.LocalDateTime at) {
+        return at != null ? at.format(APPROVED_AT) : "N/A";
+    }
+
+    /** MM/DD/YYYY 표기 */
+    private static String usDate(LocalDate date) {
+        return date != null ? date.format(US_DATE) : null;
+    }
+
+    /** 사용자 입력이 그대로 들어가므로 이스케이프 필수 */
+    private static String esc(String raw) {
+        if (raw == null) return "";
+        return raw.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                  .replace("\"", "&quot;");
     }
 
     /** 방문일 표기 — 종료일이 있으면 기간으로 */
     private String formatVisitDate(Report report) {
         if (report.getVisitDate() == null) return "";
-        return report.getVisitEndDate() == null
-                ? report.getVisitDate().toString()
-                : report.getVisitDate() + " ~ " + report.getVisitEndDate();
+        // 종료일이 없거나 시작일과 같으면 하루짜리 방문
+        if (report.getVisitEndDate() == null || report.getVisitEndDate().equals(report.getVisitDate())) {
+            return usDate(report.getVisitDate());
+        }
+        return usDate(report.getVisitDate()) + " ~ " + usDate(report.getVisitEndDate());
     }
 
 }

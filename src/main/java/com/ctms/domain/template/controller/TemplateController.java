@@ -36,11 +36,21 @@ public class TemplateController {
     /**
      * CRA가 리포트 작성 시 사용 — studyId + reportType으로 해당 템플릿의 sections+questions를 한 번에 반환
      */
+    /**
+     * 작성 화면용 템플릿.
+     * templateId 를 주면 그 버전을 그대로 씀 — 리포트는 작성 시점 버전이 고정돼 있어
+     * 그쪽을 써야 화면의 질문과 저장된 답변(field_id)이 어긋나지 않음.
+     * 없으면 스터디+타입의 active 버전으로 해석함.
+     */
     @GetMapping("/for-report")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
     public ApiResponse<TemplateForReportResponse> getForReport(
-            @RequestParam Long studyId, @RequestParam String reportType) {
-        ReportTemplate template = templateService.getByStudyAndType(studyId, reportType);
+            @RequestParam(required = false) Long templateId,
+            @RequestParam(required = false) Long studyId,
+            @RequestParam(required = false) String reportType) {
+        ReportTemplate template = templateId != null
+                ? templateService.getTemplateById(templateId)
+                : templateService.getByStudyAndType(studyId, reportType);
         List<TemplateSection> sections = templateService.getSections(template.getId());
         List<TemplateQuestion> questions = templateService.getQuestions(template.getId());
         Map<Long, List<TemplateQuestionField>> fields = templateService.getFieldsByQuestions(questions);

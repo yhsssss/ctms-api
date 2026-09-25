@@ -64,6 +64,7 @@ public enum ErrorCode {
     SITE_CRA_NOT_ASSIGNED(HttpStatus.CONFLICT, "No CRA is assigned to this site in the study. Assign one first."),
     REPORT_TEMPLATE_REQUIRED(HttpStatus.CONFLICT, "This study has no active template for this report type. Create one first."),
     NOT_ASSIGNED_CRA(HttpStatus.FORBIDDEN, "Only the CRA assigned to this site can write this report"),
+    REPORT_CREATE_CRA_ONLY(HttpStatus.FORBIDDEN, "Reports are written by the assigned CRA. A PM reviews them once submitted."),
     ANSWER_VALUE_INVALID(HttpStatus.BAD_REQUEST, "Answer value does not match the field's answer type"),
     REQUIRED_ANSWER_MISSING(HttpStatus.BAD_REQUEST, "Cannot submit: some required questions are unanswered"),
     REPORT_LOCKED_FOR_REVIEW(HttpStatus.CONFLICT, "This report is under review. Withdraw the submission to edit it."),
