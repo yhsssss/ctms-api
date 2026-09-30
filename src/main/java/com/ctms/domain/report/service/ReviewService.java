@@ -63,6 +63,7 @@ public class ReviewService {
     private final ReportAttendeeRepository attendeeRepository;
     private final ReportActionItemRepository actionItemRepository;
     private final ObjectMapper objectMapper;
+    private final ReportService reportService;
 
     /** 문서 표기 — API 는 ISO 지만 사람이 읽는 문서는 MM/DD/YYYY */
     private static final DateTimeFormatter US_DATE = DateTimeFormatter.ofPattern("MM/dd/yyyy");
@@ -129,12 +130,28 @@ public class ReviewService {
 
 
     @Transactional(readOnly = true)
-    public byte[] generatePdf(Long reportId, Long pmId) {
+    /** 최종본 다운로드 — 승인된 리포트만 */
+    public byte[] generatePdf(Long reportId, Long actorId) {
         Report report = getReport(reportId);
+        reportService.requireReadAccess(reportId, actorId);
         if (report.getStatus() != ReportStatus.APPROVED) {
             throw new BusinessException(ErrorCode.REPORT_NOT_APPROVED);
         }
+        return render(report);
+    }
 
+    /**
+     * 미리보기 — 상태와 무관하게 뽑되, 승인 전이면 워터마크를 얹음.
+     * 승인 전 PDF가 최종본처럼 유통되는 것을 막기 위해 워터마크는 선택이 아님.
+     */
+    @Transactional(readOnly = true)
+    public byte[] generatePreviewPdf(Long reportId, Long actorId) {
+        Report report = getReport(reportId);
+        reportService.requireReadAccess(reportId, actorId);
+        return render(report);
+    }
+
+    private byte[] render(Report report) {
         // 서명은 내려받는 사람이 아니라 실제 승인자의 것이어야 함
         User approver = report.getApprovedBy();
         String sigBase64 = approver != null ? buildSignatureBase64(approver) : "";
@@ -175,6 +192,11 @@ public class ReviewService {
               .sig { margin-top: 24px; }
               .sig img { max-height: 60px; }
               .empty { color: #999; }
+              .watermark { position: fixed; top: 38%; left: 0; width: 100%; text-align: center;
+                           font-size: 64px; font-weight: bold; line-height: 1.1;
+                           color: rgba(220, 38, 38, 0.13); transform: rotate(-28deg);
+                           z-index: 9999; pointer-events: none; }
+              .watermark span { font-size: 28px; letter-spacing: 4px; }
               .org { margin: 4px 0 2px; font-weight: bold; }
               th { background: #595959; color: #fff; font-size: 11px; }
               .no { width: 6%; text-align: center; }
@@ -188,6 +210,13 @@ public class ReviewService {
             </head>
             <body>
             """);
+
+        // 승인 전 문서임을 페이지마다 알림. position:fixed 는 인쇄 시 매 페이지에 반복됨
+        if (report.getStatus() != ReportStatus.APPROVED) {
+            b.append("<div class=\"watermark\">NOT APPROVED<br/><span>")
+             .append(esc(report.getStatus().name().replace('_', ' ')))
+             .append("</span></div>");
+        }
 
         // ── Study Information
         StringBuilder studyRows = new StringBuilder();

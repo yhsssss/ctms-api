@@ -231,9 +231,25 @@ public class ReportService {
                 .toList();
 
         Map<String, Object> payload = new LinkedHashMap<>();
+        // Action Items Section
+        List<Map<String, String>> items = actionItemRepository
+                .findByReportIdOrderByOrderIndex(report.getId()).stream()
+                .map(i -> {
+                    Map<String, String> m = new LinkedHashMap<String, String>();
+                    m.put("identifiedDate", asText(i.getIdentifiedDate()));
+                    m.put("description", i.getDescription());
+                    m.put("interimDescription", i.getInterimDescription());
+                    m.put("assignedTo", i.getAssignedTo());
+                    m.put("status", i.getStatus());
+                    m.put("resolvedDate", asText(i.getResolvedDate()));
+                    return m;
+                })
+                .toList();
+
         payload.put("header", header);
         payload.put("answers", answers);
         payload.put("attendees", attendees);
+        payload.put("actionItems", items);
 
         try {
             int seq = snapshotRepository.findMaxSeq(report.getId()).orElse(0) + 1;
@@ -480,13 +496,25 @@ public class ReportService {
                 .filter(a -> a.getValue() != null && !a.getValue().isBlank())
                 .map(a -> a.getField().getId())
                 .collect(Collectors.toSet());
+
         // 작성 시점에 고정된 템플릿 기준. 새 버전이 나와도 기준은 그대로
-        boolean missing = fieldRepository.findActiveByTemplateId(report.getTemplate().getId()).stream()
+        List<TemplateQuestionField> missing = fieldRepository
+                .findActiveByTemplateId(report.getTemplate().getId()).stream()
                 .filter(TemplateQuestionField::isRequired)
-                .anyMatch(f -> !answered.contains(f.getId()));
-        if (missing) {
-            throw new BusinessException(ErrorCode.REQUIRED_ANSWER_MISSING);
+                .filter(f -> !answered.contains(f.getId()))
+                .toList();
+        if (missing.isEmpty()) return;
+
+        // Alert 내용을 위한 누락된 Answer 정보 collect
+        String names = missing.stream()
+                .limit(3)
+                .map(f -> f.getQuestion().getLabel())
+                .collect(Collectors.joining(", "));
+        if (missing.size() > 3) {
+            names += " 외 " + (missing.size() - 3) + "건";
         }
+        throw new BusinessException(ErrorCode.REQUIRED_ANSWER_MISSING,
+                ErrorCode.REQUIRED_ANSWER_MISSING.getMessage() + " — " + names);
     }
 
     private void saveAttendees(Report report, List<AttendeeInput> attendees) {

@@ -184,6 +184,18 @@ public class ReportController {
         return ApiResponse.ok();
     }
 
+    /** PDF Preview — Approved 전이면 워터마크가 추가, 브라우저에서 바로 열도록 inline 으로 내려줌 */
+    @GetMapping("/{reportId}/pdf/preview")
+    @PreAuthorize("hasAnyRole('PM', 'CRA', 'ADMIN')")
+    public ResponseEntity<byte[]> previewPdf(@PathVariable Long reportId,
+                                             @AuthenticationPrincipal UserPrincipal principal) {
+        byte[] pdf = reviewService.generatePreviewPdf(reportId, principal.getId());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"preview-" + reportId + ".pdf\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+
     @GetMapping("/{reportId}/pdf")
     @PreAuthorize("hasAnyRole('PM', 'CRA', 'ADMIN')")
     public ResponseEntity<byte[]> downloadPdf(@PathVariable Long reportId,

@@ -7,8 +7,11 @@
     <select id="findReportsByCondition" resultType="com.ctms.domain.report.dto.ReportSummaryDto">
         SELECT
             r.id,
+            s.id          AS studyId,
             s.title       AS studyName,
+            si.id         AS siteId,
             si.site_name  AS siteName,
+            si.site_cd    AS siteCd,
             r.report_type AS reportType,
             r.version_no  AS versionNo,
             r.visit_date      AS visitDate,

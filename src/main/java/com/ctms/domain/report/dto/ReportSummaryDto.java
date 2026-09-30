@@ -12,8 +12,12 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 public class ReportSummaryDto {
     private Long id;
+    // 이름은 중복될 수 있으므로 화면에서 복합키로 study id/site id 묶어서
+    private Long studyId;
     private String studyName;
+    private Long siteId;
     private String siteName;
+    private String siteCd;
     private String reportType;
     private Integer versionNo;
     private LocalDate visitDate;
