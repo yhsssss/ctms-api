@@ -497,12 +497,12 @@ public class ReviewService {
         if (tableOpen) b.append("</table>");
     }
 
-    /** 보고서 말미의 자유 코멘트 */
+    /** 보고서 말미의 자유 코멘트. 조치 항목과 마찬가지로 비어 있으면 섹션 자체를 싣지 않음 */
     private void appendAdditionalComments(StringBuilder b, Report report) {
+        String comments = report.getAdditionalComments();
+        if (comments == null || comments.isBlank()) return;
         b.append("<h2>Additional Comments</h2><table><tr><td>")
-         .append(report.getAdditionalComments() == null || report.getAdditionalComments().isBlank()
-                 ? "N/A"
-                 : esc(report.getAdditionalComments()).replace("\n", "<br/>"))
+         .append(esc(comments).replace("\n", "<br/>"))
          .append("</td></tr></table>");
     }
 
