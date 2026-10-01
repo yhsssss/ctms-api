@@ -29,6 +29,18 @@ public class StudySite extends BaseEntity {
     @JoinColumn(name = "assigned_cra_id")
     private User assignedCra;
 
+    @Column(name = "pi_name", length = 100)
+    private String piName;
+
+    @Column(name = "crc_name", length = 100)
+    private String crcName;
+
+    @Column(name = "crc_phone", length = 50)
+    private String crcPhone;
+
+    @Column(name = "crc_email", length = 200)
+    private String crcEmail;
+
     public static StudySite of(Study study, Site site, User assignedCra) {
         StudySite ss = new StudySite();
         ss.study       = study;
@@ -39,5 +51,13 @@ public class StudySite extends BaseEntity {
 
     public void assignCra(User cra) {
         this.assignedCra = cra;
+    }
+
+    /** 스터디별 기관 담당자 정보 (PI / CRC 연락처) */
+    public void updateContacts(String piName, String crcName, String crcPhone, String crcEmail) {
+        this.piName   = piName;
+        this.crcName  = crcName;
+        this.crcPhone = crcPhone;
+        this.crcEmail = crcEmail;
     }
 }

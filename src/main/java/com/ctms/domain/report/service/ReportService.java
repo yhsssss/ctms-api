@@ -369,10 +369,19 @@ public class ReportService {
         List<ReportAnswer> answers = answerRepository.findByReportId(reportId);
         List<ReportAttendee> attendees = attendeeRepository.findByReportId(reportId);
         List<ReportActionItem> actionItems = actionItemRepository.findByReportIdOrderByOrderIndex(reportId);
-        return new ReportDetailData(report, answers, attendees, actionItems);
+        String piName = findPiName(report);
+        return new ReportDetailData(report, piName, answers, attendees, actionItems);
     }
 
-    public record ReportDetailData(Report report, List<ReportAnswer> answers,
+    /** 사이트 assign이 해제된 경우 null */
+    @Transactional(readOnly = true)
+    public String findPiName(Report report) {
+        return studySiteRepository.findByStudyIdAndSiteId(report.getStudy().getId(), report.getSite().getId())
+                .map(StudySite::getPiName)
+                .orElse(null);
+    }
+
+    public record ReportDetailData(Report report, String piName, List<ReportAnswer> answers,
                                    List<ReportAttendee> attendees, List<ReportActionItem> actionItems) {}
 
     @Transactional(readOnly = true)

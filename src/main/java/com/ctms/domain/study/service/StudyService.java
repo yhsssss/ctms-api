@@ -136,6 +136,16 @@ public class StudyService {
         return studySite;
     }
 
+    /** PI, CRC 정보 업데이트 */
+    @Transactional
+    public StudySite updateSiteContacts(Long studyId, Long siteId, String piName,
+                                        String crcName, String crcPhone, String crcEmail) {
+        StudySite studySite = studySiteRepository.findByStudyIdAndSiteIdWithSiteAndCra(studyId, siteId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.SITE_NOT_ASSIGNED));
+        studySite.updateContacts(piName, crcName, crcPhone, crcEmail);
+        return studySite;
+    }
+
     /** 담당으로 지정 가능한 CRA인지 확인 — 스터디 멤버로 배정된 CRA만 허용 */
     private User resolveStudyCra(Long studyId, Long craId) {
         if (craId == null) return null;

@@ -229,7 +229,7 @@ public class ReviewService {
 
         // ── Investigator Information
         StringBuilder siteRows = new StringBuilder();
-        row(siteRows, cfg, "siteInfo", "piName", "PI Name", site.getPiName());
+        row(siteRows, cfg, "siteInfo", "piName", "PI Name", reportService.findPiName(report));
         row(siteRows, cfg, "siteInfo", "siteName", "Site Name", site.getSiteName());
         row(siteRows, cfg, "siteInfo", "siteNo", "Site No.", site.getSiteCd());
         row(siteRows, cfg, "siteInfo", "siteAddress", "Site Address", site.getSiteAddress());

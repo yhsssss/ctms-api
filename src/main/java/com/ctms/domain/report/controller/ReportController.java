@@ -60,7 +60,7 @@ public class ReportController {
                                                        @AuthenticationPrincipal UserPrincipal principal) {
         ReportService.ReportDetailData data = reportService.getDetailData(reportId, principal.getId());
         return ApiResponse.ok(ReportDetailResponse.from(
-                data.report(), data.answers(), data.attendees(), data.actionItems()));
+                data.report(), data.piName(), data.answers(), data.attendees(), data.actionItems()));
     }
 
     @PutMapping("/{reportId}/draft")
@@ -282,7 +282,7 @@ public class ReportController {
                                     String interimDescription, String assignedTo,
                                     String status, String resolvedDate) {}
 
-        static ReportDetailResponse from(Report r, List<ReportAnswer> answers,
+        static ReportDetailResponse from(Report r, String piName, List<ReportAnswer> answers,
                                          List<ReportAttendee> attendees,
                                          List<ReportActionItem> actionItems) {
             return new ReportDetailResponse(
@@ -303,7 +303,7 @@ public class ReportController {
                     r.getStudy().getDrug(),
                     r.getStudy().getStudyPopulation(),
                     // Investigator Information
-                    r.getSite().getPiName(),
+                    piName,
                     r.getSite().getSiteCd(),
                     r.getSite().getSiteAddress(),
                     // Trip Information

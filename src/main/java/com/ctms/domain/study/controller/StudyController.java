@@ -9,6 +9,7 @@ import com.ctms.domain.study.service.StudyService;
 import com.ctms.domain.user.entity.Role;
 import com.ctms.domain.user.entity.User;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -112,6 +113,14 @@ public class StudyController {
         return ApiResponse.ok(SiteResponse.from(studyService.assignCraToSite(studyId, siteId, craId)));
     }
 
+    @PutMapping("/{studyId}/sites/{siteId}/contacts")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<SiteResponse> updateSiteContacts(@PathVariable Long studyId, @PathVariable Long siteId,
+                                                        @Valid @RequestBody SiteContactRequest request) {
+        return ApiResponse.ok(SiteResponse.from(studyService.updateSiteContacts(studyId, siteId,
+                request.piName(), request.crcName(), request.crcPhone(), request.crcEmail())));
+    }
+
     @DeleteMapping("/{studyId}/sites/{siteId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<Void> unassignSite(@PathVariable Long studyId, @PathVariable Long siteId) {
@@ -145,16 +154,21 @@ public class StudyController {
 
     public record AssignCraRequest(Long craId) {}
 
+    public record SiteContactRequest(String piName, String crcName,
+                                     String crcPhone, @Email String crcEmail) {}
+
     public record SiteResponse(Long id, String siteCd, String siteName, String siteAddress,
-                               String piName, String stage, String status,
-                               Long assignedCraId, String assignedCraName) {
+                               String stage, String status,
+                               Long assignedCraId, String assignedCraName,
+                               String piName, String crcName, String crcPhone, String crcEmail) {
         static SiteResponse from(StudySite ss) {
             Site s = ss.getSite();
             User cra = ss.getAssignedCra();
             return new SiteResponse(s.getId(), s.getSiteCd(), s.getSiteName(), s.getSiteAddress(),
-                    s.getPiName(), s.getStage(), s.getStatus(),
+                    s.getStage(), s.getStatus(),
                     cra == null ? null : cra.getId(),
-                    cra == null ? null : cra.getName());
+                    cra == null ? null : cra.getName(),
+                    ss.getPiName(), ss.getCrcName(), ss.getCrcPhone(), ss.getCrcEmail());
         }
     }
 }

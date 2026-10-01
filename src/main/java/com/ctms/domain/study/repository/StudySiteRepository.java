@@ -13,6 +13,7 @@ public interface StudySiteRepository extends JpaRepository<StudySite, Long> {
     boolean existsBySiteId(Long siteId);
     boolean existsByStudyIdAndAssignedCraId(Long studyId, Long craId);
     void deleteByStudyIdAndSiteId(Long studyId, Long siteId);
+    Optional<StudySite> findByStudyIdAndSiteId(Long studyId, Long siteId);
     void deleteByStudyId(Long studyId);
 
     @Query("SELECT ss FROM StudySite ss JOIN FETCH ss.site s LEFT JOIN FETCH ss.assignedCra " +

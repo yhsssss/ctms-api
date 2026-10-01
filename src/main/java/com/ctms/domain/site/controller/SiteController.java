@@ -32,7 +32,7 @@ public class SiteController {
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<SiteResponse> create(@Valid @RequestBody SiteRequest request) {
         Site site = siteService.createSite(request.siteName(),
-                request.siteAddress(), request.piName());
+                request.siteAddress());
         return ApiResponse.ok(SiteResponse.from(site));
     }
 
@@ -41,7 +41,7 @@ public class SiteController {
     public ApiResponse<SiteResponse> update(@PathVariable Long siteId,
                                             @Valid @RequestBody SiteRequest request) {
         Site site = siteService.updateSite(siteId, request.siteName(),
-                request.siteAddress(), request.piName());
+                request.siteAddress());
         return ApiResponse.ok(SiteResponse.from(site));
     }
 
@@ -73,8 +73,7 @@ public class SiteController {
         return ApiResponse.ok();
     }
 
-    public record SiteRequest(@NotBlank String siteName,
-                              String siteAddress, String piName) {}
+    public record SiteRequest(@NotBlank String siteName, String siteAddress) {}
 
     public record PromoteRequest(String siteCd) {}
 
@@ -83,10 +82,10 @@ public class SiteController {
     public record StatusRequest(@NotBlank String status) {}
 
     public record SiteResponse(Long id, String siteCd, String siteName,
-                               String siteAddress, String piName, String stage, String status) {
+                               String siteAddress, String stage, String status) {
         static SiteResponse from(Site s) {
             return new SiteResponse(s.getId(), s.getSiteCd(), s.getSiteName(),
-                    s.getSiteAddress(), s.getPiName(), s.getStage(), s.getStatus());
+                    s.getSiteAddress(), s.getStage(), s.getStatus());
         }
     }
 }

@@ -26,10 +26,10 @@ public class SiteService {
 
     /** new Site 항상 'CANDIDATE'로 등록됨. 코드는 OFFICIAL 전환 시 부여 */
     @Transactional
-    public Site createSite(String siteName, String siteAddress, String piName) {
+    public Site createSite(String siteName, String siteAddress) {
         return siteRepository.save(Site.builder()
                 .siteName(siteName)
-                .siteAddress(siteAddress).piName(piName)
+                .siteAddress(siteAddress)
                 .build());
     }
 
@@ -58,9 +58,9 @@ public class SiteService {
     }
 
     @Transactional
-    public Site updateSite(Long siteId, String siteName, String siteAddress, String piName) {
+    public Site updateSite(Long siteId, String siteName, String siteAddress) {
         Site site = getById(siteId);
-        site.update(siteName, siteAddress, piName);
+        site.update(siteName, siteAddress);
         return site;
     }
 

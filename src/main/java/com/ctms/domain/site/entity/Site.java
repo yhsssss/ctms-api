@@ -33,9 +33,6 @@ public class Site extends BaseEntity {
     @Column(name = "site_address", length = 500)
     private String siteAddress;
 
-    @Column(name = "pi_name", length = 100)
-    private String piName;
-
     @Builder.Default
     @Column(nullable = false, length = 20)
     private String stage = STAGE_CANDIDATE;
@@ -44,10 +41,9 @@ public class Site extends BaseEntity {
     @Column(nullable = false, length = 20)
     private String status = STATUS_ACTIVE;
 
-    public void update(String siteName, String siteAddress, String piName) {
+    public void update(String siteName, String siteAddress) {
         this.siteName    = siteName;
         this.siteAddress = siteAddress;
-        this.piName      = piName;
     }
 
     /** Stage : Candidate → Official | 되돌리기는 불가함 */
