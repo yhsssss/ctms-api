@@ -7,7 +7,9 @@ import com.ctms.domain.report.entity.*;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.ctms.domain.report.repository.*;
 import com.ctms.domain.site.entity.Site;
+import com.ctms.domain.site.entity.SiteActionItem;
 import com.ctms.domain.site.repository.SiteRepository;
+import com.ctms.domain.site.service.SiteActionItemService;
 import com.ctms.domain.study.entity.Study;
 import com.ctms.domain.study.repository.StudyRepository;
 import com.ctms.domain.study.entity.StudySite;
@@ -56,6 +58,7 @@ public class ReportService {
     private final ReportHistoryRepository historyRepository;
     private final ReportSnapshotRepository snapshotRepository;
     private final ReportActionItemRepository actionItemRepository;
+    private final SiteActionItemService siteActionItemService;
     private final ReportAttachmentRepository attachmentRepository;
     private final ReportMapper reportMapper;
     private final StudyRepository studyRepository;
@@ -140,7 +143,7 @@ public class ReportService {
                 additionalComments, coMonitor);
         saveAnswers(report, answers);
         saveAttendees(report, attendees);
-        saveActionItems(report, actionItems);
+        saveActionItems(report, actionItems, actorId);
         reportRepository.bumpUpdateDttm(reportId);
         // 리뷰 중인 리포트를 고친 것은 이력에 남기도록
         if (underReview) {
@@ -532,20 +535,37 @@ public class ReportService {
                 ReportAttendee.of(report, a.organization(), a.name(), a.title())));
     }
 
-    private void saveActionItems(Report report, List<ActionItemInput> items) {
-        // 참석자와 같은 방식 — 매번 통째로 교체
+    /**
+     * 리포트에서 바로 추가한 항목(sourceItemId 가 없는 것)은 사이트 트래커에도 등록함.
+     */
+    private void saveActionItems(Report report, List<ActionItemInput> items, Long actorId) {
         actionItemRepository.deleteByReportId(report.getId());
         int order = 0;
         for (ActionItemInput i : items) {
+            SiteActionItem source = i.sourceItemId() != null
+                    ? siteActionItemService.getById(i.sourceItemId())
+                    : createTrackerItem(report, i, actorId);
             actionItemRepository.save(ReportActionItem.of(report, i.identifiedDate(), i.description(),
-                    i.interimDescription(), i.assignedTo(), i.status(), i.resolvedDate(), order++));
+                    i.interimDescription(), i.assignedTo(), i.status(), i.resolvedDate(), order++,
+                    source));
         }
     }
 
     public record AttendeeInput(String organization, String name, String title) {}
-    public record ActionItemInput(LocalDate identifiedDate, String description,
+    /** sourceItemId 가 있으면 트래커에서 가져온 사본, 없으면 리포트에서 새로 적은 것 */
+    public record ActionItemInput(Long sourceItemId, LocalDate identifiedDate, String description,
                                   String interimDescription, String assignedTo,
                                   String status, LocalDate resolvedDate) {}
+
+    /** 리포트에서 새로 적은 조치 항목을 사이트 트래커에도 남김 */
+    private SiteActionItem createTrackerItem(Report report, ActionItemInput i, Long actorId) {
+        if (i.description() == null || i.description().isBlank()) return null;
+        return siteActionItemService.create(
+                report.getStudy().getId(), report.getSite().getId(),
+                new SiteActionItemService.ItemInput(i.identifiedDate(), i.description(),
+                        i.interimDescription(), i.assignedTo(), i.status(), i.resolvedDate()),
+                actorId);
+    }
     /** fieldId는 template_question_field.id — 질문이 아니라 입력칸 단위로 답변이 저장됨 */
     public record AnswerInput(Long fieldId, String value) {}
 }

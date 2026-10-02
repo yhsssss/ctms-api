@@ -32,6 +32,14 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
 
     List<Report> findByStudyIdAndStatus(Long studyId, ReportStatus status);
 
+    /** Study Workspace — 사이트별 모니터링 현황 */
+    @Query("SELECT r FROM Report r JOIN FETCH r.site "
+         + "WHERE r.study.id = :studyId "
+         + "ORDER BY r.site.id, r.reportType, r.versionNo")
+    List<Report> findByStudyIdWithSite(@Param("studyId") Long studyId);
+
+    long countByStudyIdAndStatusIn(Long studyId, java.util.Collection<ReportStatus> statuses);
+
     boolean existsByStudyId(Long studyId);
 
     boolean existsBySiteId(Long siteId);

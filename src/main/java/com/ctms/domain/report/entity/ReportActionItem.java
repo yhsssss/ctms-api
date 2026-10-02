@@ -1,6 +1,7 @@
 package com.ctms.domain.report.entity;
 
 import com.ctms.common.BaseCreateOnlyEntity;
+import com.ctms.domain.site.entity.SiteActionItem;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -40,14 +41,20 @@ public class ReportActionItem extends BaseCreateOnlyEntity {
     @Column(name = "resolved_date")
     private LocalDate resolvedDate;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "source_item_id")
+    private SiteActionItem sourceItem;
+
     @Column(name = "order_index", nullable = false)
     private int orderIndex;
 
     public static ReportActionItem of(Report report, LocalDate identifiedDate, String description,
                                       String interimDescription, String assignedTo,
-                                      String status, LocalDate resolvedDate, int orderIndex) {
+                                      String status, LocalDate resolvedDate, int orderIndex,
+                                      SiteActionItem sourceItem) {
         ReportActionItem item = new ReportActionItem();
         item.report = report;
+        item.sourceItem = sourceItem;
         item.identifiedDate = identifiedDate;
         item.description = description;
         item.interimDescription = interimDescription;

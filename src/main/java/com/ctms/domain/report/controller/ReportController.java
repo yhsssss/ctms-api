@@ -78,7 +78,8 @@ public class ReportController {
                         .map(a -> new ReportService.AttendeeInput(a.organization(), a.name(), a.title()))
                         .toList() : List.of(),
                 req.actionItems() != null ? req.actionItems().stream()
-                        .map(i -> new ReportService.ActionItemInput(i.identifiedDate(), i.description(),
+                        .map(i -> new ReportService.ActionItemInput(i.sourceItemId(),
+                                i.identifiedDate(), i.description(),
                                 i.interimDescription(), i.assignedTo(), i.status(), i.resolvedDate()))
                         .toList() : List.of(),
                 req.changeReason(), principal.getId());
@@ -222,7 +223,8 @@ public class ReportController {
         /** fieldId는 템플릿 조회 응답의 question.fields[].id */
         public record AnswerInput(Long fieldId, String value) {}
         public record AttendeeInput(String organization, String name, String title) {}
-        public record ActionItemInput(LocalDate identifiedDate, String description,
+        /** 트래커에서 가져온 사본이면 sourceItemId 를 그대로 돌려보내야 중복 등록이 안 됨 */
+        public record ActionItemInput(Long sourceItemId, LocalDate identifiedDate, String description,
                                       String interimDescription, String assignedTo,
                                       String status, LocalDate resolvedDate) {}
     }
@@ -278,7 +280,7 @@ public class ReportController {
         /** questionId는 프론트에서 질문 단위로 묶기 위한 것 — 저장 키는 fieldId임 */
         public record AnswerDto(Long questionId, Long fieldId, String fieldLabel, String value) {}
         public record AttendeeDto(String organization, String name, String title) {}
-        public record ActionItemDto(String identifiedDate, String description,
+        public record ActionItemDto(Long sourceItemId, String identifiedDate, String description,
                                     String interimDescription, String assignedTo,
                                     String status, String resolvedDate) {}
 
@@ -321,6 +323,7 @@ public class ReportController {
                     attendees.stream().map(a -> new AttendeeDto(
                             a.getOrganization(), a.getName(), a.getTitle())).toList(),
                     actionItems.stream().map(i -> new ActionItemDto(
+                            i.getSourceItem() != null ? i.getSourceItem().getId() : null,
                             i.getIdentifiedDate() != null ? i.getIdentifiedDate().toString() : null,
                             i.getDescription(), i.getInterimDescription(), i.getAssignedTo(),
                             i.getStatus(),
