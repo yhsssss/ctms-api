@@ -71,6 +71,9 @@ public enum ErrorCode {
     CHANGE_REASON_REQUIRED(HttpStatus.BAD_REQUEST, "A reason is required when editing a report that is under review"),
     REVISION_COMMENT_REQUIRED(HttpStatus.BAD_REQUEST, "Explain what needs to be revised before sending the report back"),
 
+    // Action item
+    ACTION_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "Action item not found"),
+
     // File
     FILE_UPLOAD_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "File upload failed"),
     FILE_NOT_FOUND(HttpStatus.NOT_FOUND, "File not found"),

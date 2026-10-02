@@ -17,4 +17,8 @@ public interface StudyMemberRepository extends JpaRepository<StudyMember, Long> 
 
     @Query("SELECT m FROM StudyMember m JOIN FETCH m.user WHERE m.study.id = :studyId ORDER BY m.role, m.user.name")
     List<StudyMember> findByStudyIdWithUser(Long studyId);
+
+    @Query("SELECT m FROM StudyMember m JOIN FETCH m.study s "
+         + "WHERE m.user.id = :userId ORDER BY s.protocolNo")
+    List<StudyMember> findByUserIdWithStudy(@Param("userId") Long userId);
 }

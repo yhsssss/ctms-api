@@ -6,6 +6,7 @@ import com.ctms.domain.dashboard.dto.StatusCountDto;
 import com.ctms.domain.dashboard.repository.DashboardMapper;
 import com.ctms.domain.report.dto.ReportSummaryDto;
 import com.ctms.domain.report.service.ReportService;
+import com.ctms.domain.site.repository.SiteActionItemRepository;
 import com.ctms.domain.site.repository.SiteRepository;
 import com.ctms.domain.study.repository.StudyMemberRepository;
 import com.ctms.domain.study.repository.StudyRepository;
@@ -39,6 +40,7 @@ public class DashboardService {
     private final StudyRepository studyRepository;
     private final SiteRepository siteRepository;
     private final StudyMemberRepository studyMemberRepository;
+    private final SiteActionItemRepository siteActionItemRepository;
 
     /** 처리해야 할 항목. 클릭하면 href 가 가리키는 목록으로 이동한다 */
     public record Queue(String key, String label, long count, String severity, String href) {}
@@ -87,6 +89,8 @@ public class DashboardService {
                           List<Queue> queues, List<Stat> stats) {
         queues.add(new Queue("revision", "Revision requested", count(byStatus, "REVISION_REQUESTED"),
                 "urgent", "/reports?status=REVISION_REQUESTED"));
+        queues.add(new Queue("openActions", "Open action items",
+                siteActionItemRepository.countOpenForCra(actorId), "warn", "/my-sites"));
         queues.add(new Queue("draft", "Drafts in progress", count(byStatus, "DRAFT"),
                 "normal", "/reports?status=DRAFT"));
         queues.add(new Queue("waiting", "Waiting for review",
@@ -114,6 +118,7 @@ public class DashboardService {
         // DRAFT 는 PM 집계에 잡히지 않는다 — 남이 작성 중인 초안은 PM에게 보이지 않는다
         stats.add(new Stat("revision", "Revision requested", count(byStatus, "REVISION_REQUESTED")));
         stats.add(new Stat("approved", "Approved", count(byStatus, "APPROVED")));
+        stats.add(new Stat("openActions", "Open action items", siteActionItemRepository.countOpen()));
     }
 
     private void buildAdmin(Map<String, Long> byStatus, List<Queue> queues, List<Stat> stats) {

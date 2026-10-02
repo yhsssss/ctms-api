@@ -191,6 +191,26 @@ CREATE TABLE `report` (
     CONSTRAINT `fk_report_approved`   FOREIGN KEY (`approved_by`)   REFERENCES `user`  (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트';
 
+CREATE TABLE `site_action_item` (
+    `id`                  BIGINT       NOT NULL AUTO_INCREMENT       COMMENT 'PK',
+    `study_id`            BIGINT       NOT NULL,
+    `site_id`             BIGINT       NOT NULL,
+    `identified_date`     DATE         NULL                          COMMENT '확인 일자',
+    `description`         TEXT         NOT NULL                      COMMENT '조치 내용',
+    `resolution`          TEXT         NULL                          COMMENT '중간/최종 경과',
+    `assigned_to`         VARCHAR(200) NULL                          COMMENT '담당. Site / Sponsor 등 자유 입력',
+    `status`              VARCHAR(20)  NOT NULL DEFAULT 'OPEN'       COMMENT 'OPEN / RESOLVED',
+    `resolved_date`       DATE         NULL                          COMMENT '해결 일자',
+    `create_dttm`         DATETIME(6)  NOT NULL,
+    `update_dttm`         DATETIME(6)  NULL,
+    `create_user_id`      BIGINT       NULL,
+    `update_user_id`      BIGINT       NULL,
+    PRIMARY KEY (`id`),
+    KEY `ix_sai_scope` (`study_id`, `site_id`, `status`),
+    CONSTRAINT `fk_sai_study` FOREIGN KEY (`study_id`) REFERENCES `study` (`id`),
+    CONSTRAINT `fk_sai_site`  FOREIGN KEY (`site_id`)  REFERENCES `site`  (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='사이트 조치 항목 (트래커)';
+
 CREATE TABLE `report_action_item` (
     `id`                  BIGINT       NOT NULL AUTO_INCREMENT       COMMENT 'PK',
     `report_id`           BIGINT       NOT NULL,
@@ -200,12 +220,14 @@ CREATE TABLE `report_action_item` (
     `assigned_to`         VARCHAR(200) NULL                          COMMENT '담당. Site / Sponsor 등 자유 입력',
     `status`              VARCHAR(20)  NOT NULL DEFAULT 'OPEN'       COMMENT 'OPEN / RESOLVED',
     `resolved_date`       DATE         NULL                          COMMENT '해결 일자',
+    `source_item_id`      BIGINT       NULL                          COMMENT '가져온 site_action_item. 사본이므로 이후 내용은 서로 독립',
     `order_index`         INT          NOT NULL DEFAULT 0            COMMENT '표시 순서',
     `create_dttm`         DATETIME(6)  NOT NULL,
     `create_user_id`      BIGINT       NULL,
     PRIMARY KEY (`id`),
     KEY `ix_rai_report` (`report_id`, `order_index`),
-    CONSTRAINT `fk_rai_report` FOREIGN KEY (`report_id`) REFERENCES `report` (`id`)
+    CONSTRAINT `fk_rai_report` FOREIGN KEY (`report_id`) REFERENCES `report` (`id`),
+    CONSTRAINT `fk_rai_source` FOREIGN KEY (`source_item_id`) REFERENCES `site_action_item` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트 조치 항목';
 
 CREATE TABLE `report_answer` (
