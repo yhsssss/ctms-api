@@ -82,21 +82,6 @@ public class ReviewService {
                 fromStatus, report.getStatus(), null);
     }
 
-    /**
-     * 코멘트. 상태를 바꾸지 않으므로 몇 번이든 남길 수 있다.
-     * (예전에는 코멘트가 곧 리뷰 시작이라 한 번밖에 남기지 못했다)
-     */
-    @Transactional
-    public void addComment(Long reportId, Long pmId, String comment) {
-        if (comment == null || comment.isBlank()) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT);
-        }
-        Report report = getReport(reportId);
-        if (!report.acceptsComment()) {
-            throw new BusinessException(ErrorCode.REPORT_STATUS_INVALID);
-        }
-        historyService.record(report, pmId, ReportAction.COMMENTED, null, null, comment);
-    }
 
     @Transactional
     public void approve(Long reportId, Long pmId) {

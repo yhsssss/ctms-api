@@ -5,7 +5,9 @@ import com.ctms.domain.report.dto.ReportSummaryDto;
 import com.ctms.domain.report.entity.*;
 import com.ctms.domain.report.service.ReportHistoryService;
 import com.ctms.domain.report.service.ReportService;
+import com.ctms.domain.report.service.ReportCommentService;
 import com.ctms.domain.report.service.ReviewService;
+import com.ctms.domain.report.entity.ReportComment;
 import com.ctms.infrastructure.security.UserPrincipal;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -31,6 +33,7 @@ public class ReportController {
     private final ReportService reportService;
     private final ReviewService reviewService;
     private final ReportHistoryService historyService;
+    private final ReportCommentService commentService;
 
     @GetMapping
     public ApiResponse<List<ReportSummaryDto>> search(
@@ -159,12 +162,28 @@ public class ReportController {
         return ApiResponse.ok();
     }
 
-    @PostMapping("/{reportId}/review/comment")
-    @PreAuthorize("hasRole('PM')")
-    public ApiResponse<Void> comment(@PathVariable Long reportId,
-                                     @RequestBody ReviewRequest req,
-                                     @AuthenticationPrincipal UserPrincipal principal) {
-        reviewService.addComment(reportId, principal.getId(), req.comment());
+    @GetMapping("/{reportId}/comments")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA', 'DM')")
+    public ApiResponse<List<CommentResponse>> getComments(@PathVariable Long reportId,
+                                                          @AuthenticationPrincipal UserPrincipal principal) {
+        return ApiResponse.ok(commentService.list(reportId, principal.getId()).stream()
+                .map(c -> CommentResponse.from(c, principal.getId())).toList());
+    }
+
+    @PostMapping("/{reportId}/comments")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA', 'DM')")
+    public ApiResponse<CommentResponse> addComment(@PathVariable Long reportId,
+                                                   @RequestBody CommentRequest req,
+                                                   @AuthenticationPrincipal UserPrincipal principal) {
+        return ApiResponse.ok(CommentResponse.from(
+                commentService.add(reportId, principal.getId(), req.content()), principal.getId()));
+    }
+
+    @DeleteMapping("/comments/{commentId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA', 'DM')")
+    public ApiResponse<Void> deleteComment(@PathVariable Long commentId,
+                                           @AuthenticationPrincipal UserPrincipal principal) {
+        commentService.delete(commentId, principal.getId());
         return ApiResponse.ok();
     }
 
@@ -233,6 +252,17 @@ public class ReportController {
     public record SnapshotResponse(int seq, String payload, LocalDateTime createDttm) {
         static SnapshotResponse from(ReportSnapshot s) {
             return new SnapshotResponse(s.getSeq(), s.getPayload(), s.getCreateDttm());
+        }
+    }
+
+    public record CommentRequest(String content) {}
+
+    /** canDelete 는 본인 글인지로 정해지고, ADMIN 은 서버가 따로 허용한다 */
+    public record CommentResponse(Long id, String authorName, Long authorId,
+                                  String content, LocalDateTime createDttm, boolean canDelete) {
+        static CommentResponse from(ReportComment c, Long viewerId) {
+            return new CommentResponse(c.getId(), c.getAuthor().getName(), c.getAuthor().getId(),
+                    c.getContent(), c.getCreateDttm(), c.getAuthor().getId().equals(viewerId));
         }
     }
 

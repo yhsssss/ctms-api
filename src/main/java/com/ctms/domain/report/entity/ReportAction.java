@@ -17,8 +17,6 @@ public enum ReportAction {
     RESUBMITTED,
     /** PM이 리뷰 착수 (SUBMITTED → IN_REVIEW) */
     REVIEW_STARTED,
-    /** 코멘트. 상태를 바꾸지 않으므로 몇 번이든 남길 수 있다 */
-    COMMENTED,
     /** PM이 재수정 요청 (IN_REVIEW → REVISION_REQUESTED) */
     REVISION_REQUESTED,
     /** PM이 승인 (IN_REVIEW → APPROVED) */

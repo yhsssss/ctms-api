@@ -112,12 +112,6 @@ public class Report extends BaseEntity {
         this.status = ReportStatus.REVISION_REQUESTED;
     }
 
-    /** 코멘트는 상태를 바꾸지 않는다. 작성 중이거나 이미 끝난 리포트에만 막는다 */
-    public boolean acceptsComment() {
-        return status == ReportStatus.SUBMITTED
-                || status == ReportStatus.IN_REVIEW
-                || status == ReportStatus.REVISION_REQUESTED;
-    }
 
     /** 제출 취소 — 리뷰가 시작되기 전(SUBMITTED)에만 */
     public void withdraw() {

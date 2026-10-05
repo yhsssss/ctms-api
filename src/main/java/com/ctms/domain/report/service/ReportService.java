@@ -71,6 +71,7 @@ public class ReportService {
     private final StorageService storageService;
     private final ObjectMapper objectMapper;
     private final ReportHistoryService historyService;
+    private final ReportCommentRepository commentRepository;
 
     @Transactional
     public Report createDraft(Long studyId, Long siteId, String reportType,
@@ -286,7 +287,7 @@ public class ReportService {
         attendeeRepository.deleteByReportId(reportId);
         attachmentRepository.findByReportId(reportId).forEach(a -> storageService.delete(a.getFilePath()));
         attachmentRepository.deleteByReportId(reportId);
-        // 리포트가 하드 삭제라 이력도 같이 지워야 함 (FK). 삭제 자체는 감사에 남지 않음 — CLAUDE.md의 Known gap 참고
+        commentRepository.deleteByReportId(reportId);
         historyRepository.deleteByReportId(reportId);
         snapshotRepository.deleteByReportId(reportId);
         actionItemRepository.deleteByReportId(reportId);

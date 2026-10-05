@@ -79,6 +79,8 @@ public enum ErrorCode {
     FILE_NOT_FOUND(HttpStatus.NOT_FOUND, "File not found"),
 
     // Common
+    COMMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "Comment not found"),
+    COMMENT_NOT_AUTHOR(HttpStatus.FORBIDDEN, "Only the author can delete this comment"),
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "Invalid input");
 
     private final HttpStatus status;
