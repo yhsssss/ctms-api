@@ -3319,20 +3319,35 @@ INSERT INTO `report_comment` (`id`, `report_id`, `author_id`, `content`, `is_del
   (4, 9, 8, 'Noted — I''ll add it to Thursday''s agenda.', 0, '2026-09-02 20:05:00', 8),
   (5, 13, 9, 'I''ll update it by Monday — waiting on the CRC to confirm the OCT reschedule date.', 0, '2026-09-19 00:20:00', 9);
 
-INSERT INTO `question_bank` (`id`, `report_type`, `section_hint`, `label`, `answer_type`, `response`, `is_required`, `order_index`, `create_dttm`, `create_user_id`) VALUES
-  (1, NULL, 'Study Oversight', 'Did you meet with the PI to discuss relevant progress/findings?', 'SINGLE_SELECT', 'Y,N,N/A', 1, 1, '2025-01-06 18:00:00', 1),
-  (2, NULL, 'Regulatory', 'Is the Site Staff Signature and Delegation of Authority Form complete and up to date?', 'SINGLE_SELECT', 'Y,N,N/A', 1, 2, '2025-01-06 18:00:00', 1),
-  (3, NULL, 'Safety Reporting', 'Have any new SAEs been identified since the last visit?', 'SINGLE_SELECT', 'Y,N,N/A', 1, 3, '2025-01-06 18:00:00', 1),
-  (4, 'PSV', 'Protocol and Study Procedures', 'Was a confidentiality agreement in place?', 'SINGLE_SELECT', 'Y,N,N/A', 1, 4, '2025-01-06 18:00:00', 1),
-  (5, 'PSV', 'Recruitment', 'Expected enrollment (subjects/month)', 'NUMBER', NULL, 0, 5, '2025-01-06 18:00:00', 1),
-  (6, 'PSV', 'Documents/Data Management/Monitoring', 'Source document type', 'MULTI_SELECT', 'Paper,EMR,eSource,Other', 0, 6, '2025-01-06 18:00:00', 1),
-  (7, 'SIV', 'General Information', 'Date of IRB approval for the current protocol and ICF', 'DATE', NULL, 0, 7, '2025-01-06 18:00:00', 1),
-  (8, 'SIV', 'Database', 'Were site staff trained on the EDC system and eDiary/ePRO system, as applicable?', 'SINGLE_SELECT', 'Y,N,N/A', 1, 8, '2025-01-06 18:00:00', 1),
-  (9, 'IMV', 'Informed Consent', 'Is there any newly signed Informed Consent since the last visit?', 'SINGLE_SELECT', 'Y,N,N/A', 1, 9, '2025-01-06 18:00:00', 1),
-  (10, 'IMV', 'Study Conduct and GCP Compliance', 'Have any protocol deviations been identified since the last visit?', 'SINGLE_SELECT', 'Y,N,N/A', 1, 10, '2025-01-06 18:00:00', 1),
-  (11, 'IMV', 'Investigational Product (IP) Management and Accountability', 'Was IP accountability performed during this visit?', 'SINGLE_SELECT', 'Y,N,N/A', 1, 11, '2025-01-06 18:00:00', 1),
-  (12, 'COV', 'Regulatory Review', 'Were the records retention requirements reviewed with the Investigator?', 'SINGLE_SELECT', 'Y,N,N/A', 1, 12, '2025-01-06 18:00:00', 1),
-  (13, 'COV', 'Investigational Product (IP) Management and Accountability', 'Has all remaining IP been appropriately disposed of, returned, or transferred?', 'SINGLE_SELECT', 'Y,N,N/A', 1, 13, '2025-01-06 18:00:00', 1);
+INSERT INTO `question_bank` (`id`, `report_type`, `section_hint`, `label`, `order_index`, `create_dttm`, `create_user_id`) VALUES
+  (1, NULL, 'Study Oversight', 'Did you meet with the PI to discuss relevant progress/findings?', 1, '2025-01-06 18:00:00', 1),
+  (2, NULL, 'Regulatory', 'Is the Site Staff Signature and Delegation of Authority Form complete and up to date?', 2, '2025-01-06 18:00:00', 1),
+  (3, NULL, 'Safety Reporting', 'Have any new SAEs been identified since the last visit?', 3, '2025-01-06 18:00:00', 1),
+  (4, 'PSV', 'Protocol and Study Procedures', 'Was a confidentiality agreement in place?', 4, '2025-01-06 18:00:00', 1),
+  (5, 'PSV', 'Recruitment', 'Expected enrollment (subjects/month)', 5, '2025-01-06 18:00:00', 1),
+  (6, 'PSV', 'Documents/Data Management/Monitoring', 'Source document type', 6, '2025-01-06 18:00:00', 1),
+  (7, 'SIV', 'General Information', 'Date of IRB approval for the current protocol and ICF', 7, '2025-01-06 18:00:00', 1),
+  (8, 'SIV', 'Database', 'Were site staff trained on the EDC system and eDiary/ePRO system, as applicable?', 8, '2025-01-06 18:00:00', 1),
+  (9, 'IMV', 'Informed Consent', 'Is there any newly signed Informed Consent since the last visit?', 9, '2025-01-06 18:00:00', 1),
+  (10, 'IMV', 'Study Conduct and GCP Compliance', 'Have any protocol deviations been identified since the last visit?', 10, '2025-01-06 18:00:00', 1),
+  (11, 'IMV', 'Investigational Product (IP) Management and Accountability', 'Was IP accountability performed during this visit?', 11, '2025-01-06 18:00:00', 1),
+  (12, 'COV', 'Regulatory Review', 'Were the records retention requirements reviewed with the Investigator?', 12, '2025-01-06 18:00:00', 1),
+  (13, 'COV', 'Investigational Product (IP) Management and Accountability', 'Has all remaining IP been appropriately disposed of, returned, or transferred?', 13, '2025-01-06 18:00:00', 1);
+
+INSERT INTO `question_bank_field` (`id`, `bank_id`, `field_label`, `answer_type`, `response`, `order_index`, `is_required`, `create_dttm`, `create_user_id`) VALUES
+  (1, 1, NULL, 'SINGLE_SELECT', 'Y,N,N/A', 0, 1, '2025-01-06 18:00:00', 1),
+  (2, 2, NULL, 'SINGLE_SELECT', 'Y,N,N/A', 0, 1, '2025-01-06 18:00:00', 1),
+  (3, 3, NULL, 'SINGLE_SELECT', 'Y,N,N/A', 0, 1, '2025-01-06 18:00:00', 1),
+  (4, 4, NULL, 'SINGLE_SELECT', 'Y,N,N/A', 0, 1, '2025-01-06 18:00:00', 1),
+  (5, 5, NULL, 'NUMBER', NULL, 0, 0, '2025-01-06 18:00:00', 1),
+  (6, 6, NULL, 'MULTI_SELECT', 'Paper,EMR,eSource,Other', 0, 0, '2025-01-06 18:00:00', 1),
+  (7, 7, NULL, 'DATE', NULL, 0, 0, '2025-01-06 18:00:00', 1),
+  (8, 8, NULL, 'SINGLE_SELECT', 'Y,N,N/A', 0, 1, '2025-01-06 18:00:00', 1),
+  (9, 9, NULL, 'SINGLE_SELECT', 'Y,N,N/A', 0, 1, '2025-01-06 18:00:00', 1),
+  (10, 10, NULL, 'SINGLE_SELECT', 'Y,N,N/A', 0, 1, '2025-01-06 18:00:00', 1),
+  (11, 11, NULL, 'SINGLE_SELECT', 'Y,N,N/A', 0, 1, '2025-01-06 18:00:00', 1),
+  (12, 12, NULL, 'SINGLE_SELECT', 'Y,N,N/A', 0, 1, '2025-01-06 18:00:00', 1),
+  (13, 13, NULL, 'SINGLE_SELECT', 'Y,N,N/A', 0, 1, '2025-01-06 18:00:00', 1);
 
 COMMIT;
 SET FOREIGN_KEY_CHECKS = 1;

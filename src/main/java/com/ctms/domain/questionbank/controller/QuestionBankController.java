@@ -2,15 +2,19 @@ package com.ctms.domain.questionbank.controller;
 
 import com.ctms.common.ApiResponse;
 import com.ctms.domain.questionbank.entity.QuestionBank;
+import com.ctms.domain.questionbank.entity.QuestionBankField;
 import com.ctms.domain.questionbank.service.QuestionBankService;
 import com.ctms.domain.template.entity.AnswerType;
+import com.ctms.domain.template.service.TemplateService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Comparator;
 import java.util.List;
 
 @RestController
@@ -35,7 +39,7 @@ public class QuestionBankController {
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<BankItemResponse> create(@Valid @RequestBody BankItemRequest req) {
         QuestionBank q = service.create(req.reportType(), req.sectionHint(), req.label(),
-                req.answerType(), req.response(), req.isRequired(), req.orderIndex());
+                req.orderIndex(), req.toFieldInputs());
         return ApiResponse.ok(BankItemResponse.from(q));
     }
 
@@ -44,7 +48,7 @@ public class QuestionBankController {
     public ApiResponse<BankItemResponse> update(@PathVariable Long id,
                                                 @Valid @RequestBody BankItemRequest req) {
         QuestionBank q = service.update(id, req.reportType(), req.sectionHint(), req.label(),
-                req.answerType(), req.response(), req.isRequired(), req.orderIndex());
+                req.orderIndex(), req.toFieldInputs());
         return ApiResponse.ok(BankItemResponse.from(q));
     }
 
@@ -56,23 +60,48 @@ public class QuestionBankController {
     }
 
     // --- Records ---
+    public record BankFieldRequest(
+            String fieldLabel,       // 입력칸이 하나뿐이면 null
+            @NotNull AnswerType answerType,
+            String response,         // SELECT 계열만
+            boolean isRequired) {}
+
     public record BankItemRequest(
             String reportType,       // nullable → 공통
             String sectionHint,
             @NotBlank String label,
-            @NotNull AnswerType answerType,
-            String response,         // SELECT 계열만
-            boolean isRequired,
-            int orderIndex) {}
+            int orderIndex,
+            @NotEmpty List<@Valid BankFieldRequest> fields) {
+
+        List<TemplateService.FieldInput> toFieldInputs() {
+            return fields.stream()
+                    .map(f -> new TemplateService.FieldInput(
+                            null, f.fieldLabel(), f.answerType(), f.response(), f.isRequired()))
+                    .toList();
+        }
+    }
+
+    public record BankFieldResponse(
+            Long id, String fieldLabel, AnswerType answerType, String response,
+            int orderIndex, boolean isRequired) {
+
+        static BankFieldResponse from(QuestionBankField f) {
+            return new BankFieldResponse(f.getId(), f.getFieldLabel(), f.getAnswerType(),
+                    f.getResponse(), f.getOrderIndex(), f.isRequired());
+        }
+    }
 
     public record BankItemResponse(
             Long id, String reportType, String sectionHint,
-            String label, AnswerType answerType, String response,
-            boolean isRequired, int orderIndex) {
+            String label, int orderIndex, List<BankFieldResponse> fields) {
 
         static BankItemResponse from(QuestionBank q) {
             return new BankItemResponse(q.getId(), q.getReportType(), q.getSectionHint(),
-                    q.getLabel(), q.getAnswerType(), q.getResponse(), q.isRequired(), q.getOrderIndex());
+                    q.getLabel(), q.getOrderIndex(),
+                    q.getFields().stream()
+                            .sorted(Comparator.comparingInt(QuestionBankField::getOrderIndex))
+                            .map(BankFieldResponse::from)
+                            .toList());
         }
     }
 }

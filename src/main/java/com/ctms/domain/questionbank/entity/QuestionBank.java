@@ -2,9 +2,11 @@ package com.ctms.domain.questionbank.entity;
 
 import com.ctms.common.BaseEntity;
 import com.ctms.domain.template.entity.AnswerType;
-import com.ctms.domain.template.entity.TemplateQuestionField;
 import jakarta.persistence.*;
 import lombok.*;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "question_bank")
@@ -27,31 +29,30 @@ public class QuestionBank extends BaseEntity {
     @Column(name = "label", nullable = false, columnDefinition = "TEXT")
     private String label;
 
-    /** 뱅크 항목은 입력칸 1개로 고정 — 템플릿으로 가져온 뒤 질문 편집에서 입력칸을 늘림 */
-    @Builder.Default
-    @Enumerated(EnumType.STRING)
-    @Column(name = "answer_type", nullable = false, length = 20)
-    private AnswerType answerType = AnswerType.TEXT;
-
-    @Column(name = "response", length = 500)
-    private String response;     // 선택지 목록 (SELECT 계열만)
-
-    @Builder.Default
-    @Column(name = "is_required", nullable = false)
-    private boolean isRequired = false;
-
     @Builder.Default
     @Column(name = "order_index", nullable = false)
     private int orderIndex = 0;
 
-    public void update(String reportType, String sectionHint, String label,
-                       AnswerType answerType, String response, boolean isRequired, int orderIndex) {
+    /** 템플릿 질문과 마찬가지로 입력칸의 묶음. 최소 1개 */
+    @Builder.Default
+    @OneToMany(mappedBy = "bank", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("orderIndex ASC")
+    private List<QuestionBankField> fields = new ArrayList<>();
+
+    public void update(String reportType, String sectionHint, String label, int orderIndex) {
         this.reportType = reportType;
         this.sectionHint = sectionHint;
         this.label = label;
-        this.answerType = answerType;
-        this.response = TemplateQuestionField.normalizeResponse(answerType, response);
-        this.isRequired = isRequired;
         this.orderIndex = orderIndex;
+    }
+
+    /** 입력칸 목록을 비움 — 수정은 통째 교체라 비운 뒤 addField 로 다시 채움. 참조하는 답변이 없어 소프트 삭제가 필요 없음 */
+    public void clearFields() {
+        fields.clear();
+    }
+
+    /** 순서는 추가한 순서 */
+    public void addField(String fieldLabel, AnswerType answerType, String response, boolean isRequired) {
+        fields.add(QuestionBankField.of(this, fieldLabel, answerType, response, fields.size(), isRequired));
     }
 }

@@ -321,9 +321,6 @@ CREATE TABLE `question_bank` (
     `report_type`    VARCHAR(10)  NULL                          COMMENT 'PSV/SIV/IMV/COV, NULL이면 공통',
     `section_hint`   VARCHAR(200) NULL                          COMMENT '섹션 이름 힌트',
     `label`          TEXT         NOT NULL                      COMMENT '질문 내용',
-    `answer_type`    VARCHAR(20)  NOT NULL DEFAULT 'TEXT'       COMMENT 'TEXT / TEXTAREA / SINGLE_SELECT / MULTI_SELECT / DATE / NUMBER',
-    `response`       VARCHAR(500) NULL                          COMMENT '선택지 목록 (SELECT 계열만). 뱅크 항목은 입력칸 1개로 고정',
-    `is_required`    TINYINT(1)   NOT NULL DEFAULT 0,
     `order_index`    INT          NOT NULL DEFAULT 0,
     `create_dttm`    DATETIME(6)  NOT NULL,
     `update_dttm`    DATETIME(6)  NULL,
@@ -331,5 +328,20 @@ CREATE TABLE `question_bank` (
     `update_user_id` BIGINT       NULL,
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='질문 뱅크';
+
+CREATE TABLE `question_bank_field` (
+    `id`             BIGINT       NOT NULL AUTO_INCREMENT       COMMENT 'PK',
+    `bank_id`        BIGINT       NOT NULL                      COMMENT '질문 뱅크 FK',
+    `field_label`    VARCHAR(300) NULL                          COMMENT '입력칸 라벨 (입력칸이 하나뿐이면 NULL)',
+    `answer_type`    VARCHAR(20)  NOT NULL                      COMMENT 'TEXT / TEXTAREA / SINGLE_SELECT / MULTI_SELECT / DATE / NUMBER',
+    `response`       VARCHAR(500) NULL                          COMMENT '선택지 목록 - SELECT 계열에서만 사용',
+    `order_index`    INT          NOT NULL DEFAULT 0            COMMENT '질문 안에서의 입력칸 순서',
+    `is_required`    TINYINT(1)   NOT NULL DEFAULT 0            COMMENT '필수 여부',
+    `create_dttm`    DATETIME(6)  NOT NULL,
+    `create_user_id` BIGINT       NULL,
+    PRIMARY KEY (`id`),
+    KEY `ix_qbf_bank` (`bank_id`, `order_index`),
+    CONSTRAINT `fk_qbf_bank` FOREIGN KEY (`bank_id`) REFERENCES `question_bank` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='질문 뱅크 입력칸. 아무도 참조하지 않으므로 수정은 통째 교체 (소프트 삭제 없음)';
 
 SET FOREIGN_KEY_CHECKS = 1;

@@ -1,6 +1,7 @@
 package com.ctms.domain.template.controller;
 
 import com.ctms.common.ApiResponse;
+import com.ctms.domain.questionbank.entity.QuestionBankField;
 import com.ctms.domain.questionbank.service.QuestionBankService;
 import com.ctms.domain.template.entity.*;
 import com.ctms.domain.template.service.TemplateService;
@@ -13,6 +14,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -216,9 +218,12 @@ public class TemplateController {
                         null,   // sectionId — 사용자가 나중에 이동 가능
                         bank.getLabel(),
                         startOrder + req.questionBankIds().indexOf(bank.getId()),
-                        // 뱅크 항목은 입력칸 1개로 고정 — 가져온 뒤 질문 편집에서 추가할 수 있음
-                        List.of(new TemplateService.FieldInput(
-                                null, null, bank.getAnswerType(), bank.getResponse(), bank.isRequired()))))
+                        // 입력칸은 사본 — 이후 뱅크 항목을 고쳐도 가져간 질문은 바뀌지 않음
+                        bank.getFields().stream()
+                                .sorted(Comparator.comparingInt(QuestionBankField::getOrderIndex))
+                                .map(f -> new TemplateService.FieldInput(null, f.getFieldLabel(),
+                                        f.getAnswerType(), f.getResponse(), f.isRequired()))
+                                .toList()))
                 .map(q -> QuestionResponse.from(q, templateService.getFields(q.getId())))
                 .toList();
         return ApiResponse.ok(added);

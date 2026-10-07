@@ -1975,13 +1975,17 @@ def build():
                       it['assigned'], it['status'], d(it['resolved']) if it['status'] == 'RESOLVED' else None,
                       it['created'], it['updated'], it['cra'], it['cra'])
 
-    bank = Table('question_bank', ['id', 'report_type', 'section_hint', 'label', 'answer_type', 'response',
-                                   'is_required', 'order_index', 'create_dttm', 'create_user_id'])
+    bank = Table('question_bank', ['id', 'report_type', 'section_hint', 'label', 'order_index',
+                                   'create_dttm', 'create_user_id'])
+    bank_field = Table('question_bank_field', ['id', 'bank_id', 'field_label', 'answer_type', 'response',
+                                               'order_index', 'is_required', 'create_dttm', 'create_user_id'])
     for i, (rtype, hint, label, atype, response, required) in enumerate(QUESTION_BANK, 1):
-        bank.add(i, rtype, hint, label, atype, response, required, i, t('2025-01-06T09:00:00'), ADMIN)
+        bank.add(i, rtype, hint, label, i, t('2025-01-06T09:00:00'), ADMIN)
+        # 데모 뱅크 항목은 입력칸 1개씩 — 화면에서 늘려볼 수 있음
+        bank_field.add(i, i, None, atype, response, 0, required, t('2025-01-06T09:00:00'), ADMIN)
 
     tables = [user, study, site, member, study_site, template, section, question, field, site_item, rpt,
-              report_item, answer, attendee, history, snapshot, comment, bank]
+              report_item, answer, attendee, history, snapshot, comment, bank, bank_field]
     out = ['-- 데모 사이트 시드 데이터. seed/generate_demo_seed.py 로 생성 — 직접 고치지 말 것.',
            '-- schema.sql 을 막 적용한 빈 DB 에 넣는 것을 전제로 함. 모든 계정 비밀번호: password',
            '-- 인물·기관·주소·스터디 코드는 모두 가상.',
