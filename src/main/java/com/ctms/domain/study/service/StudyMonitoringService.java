@@ -45,7 +45,7 @@ public class StudyMonitoringService {
                               LocalDate visitDate, LocalDateTime submittedAt,
                               LocalDateTime approvedAt, long revisionCount) {}
 
-    public record SiteMonitoring(Long siteId, String siteCd, String siteName, String stage,
+    public record SiteMonitoring(Long siteId, String siteNo, String siteName, String stage,
                                  Long assignedCraId, String assignedCraName,
                                  long openActionItems, List<ReportBrief> reports) {}
 
@@ -71,7 +71,7 @@ public class StudyMonitoringService {
         for (StudySite ss : studySiteRepository.findByStudyIdWithSiteAndCra(studyId)) {
             User cra = ss.getAssignedCra();
             result.add(new SiteMonitoring(
-                    ss.getSite().getId(), ss.getSite().getSiteCd(), ss.getSite().getSiteName(),
+                    ss.getSite().getId(), ss.getSiteNo(), ss.getSite().getSiteName(),
                     ss.getSite().getStage(),
                     cra != null ? cra.getId() : null,
                     cra != null ? cra.getName() : null,
@@ -81,11 +81,20 @@ public class StudyMonitoringService {
         return result;
     }
 
+    /** 항목 + 그 사이트의 스터디 내 번호. 배정이 해제된 사이트면 siteNo 는 null */
+    public record StudyActionItem(SiteActionItem item, String siteNo) {}
+
     /** 스터디 전체 Action Item 항목들 */
     @Transactional(readOnly = true)
-    public List<SiteActionItem> actionItems(Long studyId, Long actorId) {
+    public List<StudyActionItem> actionItems(Long studyId, Long actorId) {
         requireManager(studyId, actorId);
-        return actionItemRepository.findByStudyId(studyId);
+        Map<Long, String> siteNos = new HashMap<>();
+        for (StudySite ss : studySiteRepository.findByStudyIdWithSiteAndCra(studyId)) {
+            siteNos.put(ss.getSite().getId(), ss.getSiteNo());
+        }
+        return actionItemRepository.findByStudyId(studyId).stream()
+                .map(i -> new StudyActionItem(i, siteNos.get(i.getSite().getId())))
+                .toList();
     }
 
     private void requireManager(Long studyId, Long actorId) {

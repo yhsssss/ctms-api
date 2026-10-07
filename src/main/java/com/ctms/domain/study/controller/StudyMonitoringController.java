@@ -52,23 +52,24 @@ public class StudyMonitoringController {
         }
     }
 
-    public record SiteRow(Long siteId, String siteCd, String siteName, String stage,
+    public record SiteRow(Long siteId, String siteNo, String siteName, String stage,
                           Long assignedCraId, String assignedCraName,
                           long openActionItems, List<ReportRow> reports) {
         static SiteRow from(StudyMonitoringService.SiteMonitoring m) {
-            return new SiteRow(m.siteId(), m.siteCd(), m.siteName(), m.stage(),
+            return new SiteRow(m.siteId(), m.siteNo(), m.siteName(), m.stage(),
                     m.assignedCraId(), m.assignedCraName(), m.openActionItems(),
                     m.reports().stream().map(ReportRow::from).toList());
         }
     }
 
-    public record StudyActionItemResponse(Long id, Long siteId, String siteCd, String siteName,
+    public record StudyActionItemResponse(Long id, Long siteId, String siteNo, String siteName,
                                           String identifiedDate, String description,
                                           String resolution, String assignedTo,
                                           String status, String resolvedDate) {
-        static StudyActionItemResponse from(SiteActionItem i) {
+        static StudyActionItemResponse from(StudyMonitoringService.StudyActionItem row) {
+            SiteActionItem i = row.item();
             return new StudyActionItemResponse(
-                    i.getId(), i.getSite().getId(), i.getSite().getSiteCd(),
+                    i.getId(), i.getSite().getId(), row.siteNo(),
                     i.getSite().getSiteName(),
                     i.getIdentifiedDate() != null ? i.getIdentifiedDate().toString() : null,
                     i.getDescription(), i.getResolution(), i.getAssignedTo(),

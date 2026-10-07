@@ -19,6 +19,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ctms.domain.user.entity.User;
 import com.ctms.domain.user.repository.UserRepository;
+import com.ctms.domain.study.entity.StudySite;
 import com.ctms.infrastructure.pdf.PdfGenerator;
 import com.ctms.infrastructure.storage.StorageService;
 import lombok.RequiredArgsConstructor;
@@ -214,9 +215,10 @@ public class ReviewService {
 
         // ── Investigator Information
         StringBuilder siteRows = new StringBuilder();
-        row(siteRows, cfg, "siteInfo", "piName", "PI Name", reportService.findPiName(report));
+        var studySite = reportService.findStudySite(report);
+        row(siteRows, cfg, "siteInfo", "piName", "PI Name", studySite.map(StudySite::getPiName).orElse(null));
         row(siteRows, cfg, "siteInfo", "siteName", "Site Name", site.getSiteName());
-        row(siteRows, cfg, "siteInfo", "siteNo", "Site No.", site.getSiteCd());
+        row(siteRows, cfg, "siteInfo", "siteNo", "Site No.", studySite.map(StudySite::getSiteNo).orElse(null));
         row(siteRows, cfg, "siteInfo", "siteAddress", "Site Address", site.getSiteAddress());
         section(b, "Investigator Information", siteRows);
 

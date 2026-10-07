@@ -19,7 +19,7 @@ public class ReportSummaryDto {
     private String projectCd;
     private Long siteId;
     private String siteName;
-    private String siteCd;
+    private String siteNo;   // 스터디 안에서의 번호 (study_site). 배정 해제 시 null
     private String reportType;
     private Integer versionNo;
     private LocalDate visitDate;

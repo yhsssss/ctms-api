@@ -8,7 +8,10 @@ import lombok.*;
 
 @Entity
 @Table(name = "study_site",
-        uniqueConstraints = @UniqueConstraint(name = "uk_study_site", columnNames = {"study_id", "site_id"}))
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uk_study_site", columnNames = {"study_id", "site_id"}),
+                @UniqueConstraint(name = "uk_study_site_no", columnNames = {"study_id", "site_no"})
+        })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class StudySite extends BaseEntity {
@@ -24,6 +27,10 @@ public class StudySite extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "site_id", nullable = false)
     private Site site;
+
+    /** 스터디 안에서의 사이트 번호 (01, 02 ...). 같은 기관도 스터디마다 번호가 다름 */
+    @Column(name = "site_no", nullable = false, length = 20)
+    private String siteNo;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "assigned_cra_id")
@@ -41,12 +48,18 @@ public class StudySite extends BaseEntity {
     @Column(name = "crc_email", length = 200)
     private String crcEmail;
 
-    public static StudySite of(Study study, Site site, User assignedCra) {
+    public static StudySite of(Study study, Site site, String siteNo, User assignedCra) {
         StudySite ss = new StudySite();
         ss.study       = study;
         ss.site        = site;
+        ss.siteNo      = siteNo;
         ss.assignedCra = assignedCra;
         return ss;
+    }
+
+    /** 리포트가 생긴 뒤에는 서비스가 막음 — 승인된 PDF 머리글의 Site No. 가 바뀌면 안 되므로 */
+    public void changeSiteNo(String siteNo) {
+        this.siteNo = siteNo;
     }
 
     public void assignCra(User cra) {

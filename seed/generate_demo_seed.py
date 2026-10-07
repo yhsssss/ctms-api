@@ -78,25 +78,25 @@ SPONSOR_PEOPLE = {
 }
 
 # ── Sites ────────────────────────────────────────────────────────────────────────
-# id, site_cd, name, address, stage, created
+# id, name, address, stage, created — 사이트 번호는 스터디별이라 study_site 에서 매김
 SITES = [
-    (1, 'SITE-001', 'Harborview Clinical Pharmacology Unit',
+    (1, 'Harborview Clinical Pharmacology Unit',
      '2200 Seawall Parkway, 3rd-5th Floor, Baltimore, MD 21230', 'OFFICIAL', '2026-02-10T09:30:00'),
-    (2, 'SITE-002', 'Northfield Research Institute',
+    (2, 'Northfield Research Institute',
      '880 Quarry Bend Drive, Suite 140, Rockville, MD 20850', 'OFFICIAL', '2026-08-31T10:00:00'),
-    (3, 'SITE-003', 'Cedar Valley Eye Associates',
+    (3, 'Cedar Valley Eye Associates',
      '4410 W. Juniper Lane, Suite 210, Oklahoma City, OK 73118', 'OFFICIAL', '2026-01-20T09:00:00'),
-    (4, 'SITE-004', 'Lakeshore Retina Center',
+    (4, 'Lakeshore Retina Center',
      '1575 N. Harbor Point Blvd, Suite 600, Chicago, IL 60614', 'OFFICIAL', '2026-01-20T09:10:00'),
-    (5, 'SITE-005', 'Summit Dermatology Research',
+    (5, 'Summit Dermatology Research',
      '3901 Ridgecrest Road, Suite 105, Fayetteville, AR 72703', 'OFFICIAL', '2025-01-07T10:00:00'),
-    (6, 'SITE-006', 'Bayside Skin & Allergy Clinic',
+    (6, 'Bayside Skin & Allergy Clinic',
      '6120 Coral Tide Way, Suite 300, San Diego, CA 92121', 'OFFICIAL', '2025-01-07T10:20:00'),
-    (7, 'SITE-007', 'Meridian University Medical Center',
+    (7, 'Meridian University Medical Center',
      '1900 Founders Hall Drive, Columbus, OH 43210', 'OFFICIAL', '2026-06-15T13:00:00'),
-    (8, 'SITE-008', 'Riverbend Ophthalmology Group',
+    (8, 'Riverbend Ophthalmology Group',
      '725 Millrace Court, Suite 2B, Nashville, TN 37203', 'OFFICIAL', '2026-09-28T15:40:00'),
-    (9, None, 'Pinecrest Clinical Trials',
+    (9, 'Pinecrest Clinical Trials',
      '58 Larkspur Avenue, Suite 400, Raleigh, NC 27601', 'CANDIDATE', '2026-10-01T11:00:00'),
 ]
 SITE = {s[0]: s for s in SITES}
@@ -1782,19 +1782,24 @@ def build():
         study.add(s['id'], s['protocol_no'], s['title'], s['sponsor'], s['project_cd'], s['drug'], s['population'],
                   s['comments'], 'active', s['created'], ADMIN)
 
-    site = Table('site', ['id', 'site_cd', 'site_name', 'site_address', 'stage', 'status', 'create_dttm',
+    site = Table('site', ['id', 'site_name', 'site_address', 'stage', 'status', 'create_dttm',
                           'create_user_id'])
-    for sid, cd, name, addr, stage, created in SITES:
-        site.add(sid, cd, name, addr, stage, 'active', t(created), ADMIN)
+    for sid, name, addr, stage, created in SITES:
+        site.add(sid, name, addr, stage, 'active', t(created), ADMIN)
 
     member = Table('study_member', ['id', 'study_id', 'user_id', 'role', 'create_dttm', 'create_user_id'])
     for i, (st, uid, role, created) in enumerate(STUDY_MEMBERS, 1):
         member.add(i, st, uid, role, t(created), ADMIN)
 
-    study_site = Table('study_site', ['id', 'study_id', 'site_id', 'assigned_cra_id', 'pi_name', 'crc_name',
-                                      'crc_phone', 'crc_email', 'create_dttm', 'create_user_id'])
+    study_site = Table('study_site', ['id', 'study_id', 'site_id', 'site_no', 'assigned_cra_id', 'pi_name',
+                                      'crc_name', 'crc_phone', 'crc_email', 'create_dttm', 'create_user_id'])
+    # 사이트 번호는 스터디마다 01 부터, 사이트 id 순
+    site_no = {}
+    for st in sorted({st for st, *_ in STUDY_SITES}):
+        sids = sorted(sid for s_st, sid, *_ in STUDY_SITES if s_st == st)
+        site_no.update({(st, sid): f'{n:02d}' for n, sid in enumerate(sids, 1)})
     for i, (st, sid, cra, pi, crc, phone, email, created) in enumerate(STUDY_SITES, 1):
-        study_site.add(i, st, sid, cra, pi, crc, phone, email, t(created), ADMIN)
+        study_site.add(i, st, sid, site_no[(st, sid)], cra, pi, crc, phone, email, t(created), ADMIN)
 
     # ── templates
     template = Table('report_template', ['id', 'study_id', 'report_type', 'version_no', 'nickname', 'is_active',

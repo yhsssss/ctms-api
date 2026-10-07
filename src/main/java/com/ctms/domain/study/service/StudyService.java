@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
@@ -112,9 +113,15 @@ public class StudyService {
 
     // ── Site assignment ───────────────────────────────────────────────────────
 
-    /** 사이트를 먼저 배정하고 담당 CRA는 나중에 지정 */
+    /** 사이트 번호 형식 — 01, 101, KR-01 처럼 스폰서가 정한 번호도 받음 */
+    private static final Pattern SITE_NO_PATTERN = Pattern.compile("^[A-Z0-9-]{1,20}$");
+
+    /**
+     * 사이트를 먼저 배정하고 담당 CRA는 나중에 지정.
+     * siteNo 를 비우면 다음 번호를 자동 부여함
+     */
     @Transactional
-    public void assignSite(Long studyId, Long siteId, Long craId) {
+    public void assignSite(Long studyId, Long siteId, Long craId, String siteNo) {
         if (studySiteRepository.existsByStudyIdAndSiteId(studyId, siteId)) {
             throw new BusinessException(ErrorCode.SITE_ALREADY_ASSIGNED);
         }
@@ -124,7 +131,49 @@ public class StudyService {
         if (!site.isActive()) {
             throw new BusinessException(ErrorCode.SITE_IS_INACTIVE);
         }
-        studySiteRepository.save(StudySite.of(study, site, resolveStudyCra(studyId, craId)));
+        String no = StringUtils.hasText(siteNo) ? normalizeSiteNo(siteNo) : suggestNextSiteNo(studyId);
+        if (studySiteRepository.existsByStudyIdAndSiteNo(studyId, no)) {
+            throw new BusinessException(ErrorCode.SITE_NO_DUPLICATE);
+        }
+        studySiteRepository.save(StudySite.of(study, site, no, resolveStudyCra(studyId, craId)));
+    }
+
+    /**
+     * 스터디 안의 다음 사이트 번호 제안값 — 숫자로만 된 번호 중 최댓값 + 1, 두 자리 (01, 02 ...).
+     * 배정을 해제한 번호는 다시 쓰지 않도록 빈 자리를 채우지 않음
+     */
+    @Transactional(readOnly = true)
+    public String suggestNextSiteNo(Long studyId) {
+        int max = studySiteRepository.findSiteNosByStudyId(studyId).stream()
+                .filter(no -> no.matches("\\d+"))
+                .mapToInt(Integer::parseInt)
+                .max().orElse(0);
+        return String.format("%02d", max + 1);
+    }
+
+    /** 사이트 번호 변경 — 그 스터디에서 이 사이트에 리포트가 하나라도 있으면 거절 */
+    @Transactional
+    public StudySite updateSiteNo(Long studyId, Long siteId, String siteNo) {
+        StudySite studySite = studySiteRepository.findByStudyIdAndSiteIdWithSiteAndCra(studyId, siteId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.SITE_NOT_ASSIGNED));
+        String no = normalizeSiteNo(siteNo);
+        if (no.equals(studySite.getSiteNo())) return studySite;
+        if (reportRepository.existsByStudyIdAndSiteId(studyId, siteId)) {
+            throw new BusinessException(ErrorCode.SITE_NO_LOCKED);
+        }
+        if (studySiteRepository.existsByStudyIdAndSiteNo(studyId, no)) {
+            throw new BusinessException(ErrorCode.SITE_NO_DUPLICATE);
+        }
+        studySite.changeSiteNo(no);
+        return studySite;
+    }
+
+    private String normalizeSiteNo(String siteNo) {
+        String no = siteNo == null ? "" : siteNo.trim().toUpperCase();
+        if (!SITE_NO_PATTERN.matcher(no).matches()) {
+            throw new BusinessException(ErrorCode.SITE_NO_INVALID);
+        }
+        return no;
     }
 
     /** 담당 CRA 지정·교체. craId가 null이면 담당 해제 */

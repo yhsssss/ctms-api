@@ -57,6 +57,7 @@ CREATE TABLE `study_site` (
     `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
     `study_id`         BIGINT          NOT NULL                      COMMENT '스터디 FK',
     `site_id`          BIGINT          NOT NULL                      COMMENT '사이트 FK',
+    `site_no`          VARCHAR(20)     NOT NULL                      COMMENT '스터디 안에서의 사이트 번호 (01, 02 ...). 배정 시 부여',
     `assigned_cra_id`  BIGINT          NULL                          COMMENT '담당 CRA FK (사이트당 1명, CRA는 여러 사이트 담당 가능)',
     `pi_name`          VARCHAR(100)    NULL                          COMMENT 'PI 이름 (스터디별로 다를 수 있음)',
     `crc_name`         VARCHAR(100)    NULL                          COMMENT 'CRC 이름',
@@ -68,6 +69,7 @@ CREATE TABLE `study_site` (
     `update_user_id`   BIGINT          NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_study_site` (`study_id`, `site_id`),
+    UNIQUE KEY `uk_study_site_no` (`study_id`, `site_no`),
     KEY `idx_ss_assigned_cra` (`assigned_cra_id`),
     CONSTRAINT `fk_ss_study` FOREIGN KEY (`study_id`)        REFERENCES `study` (`id`),
     CONSTRAINT `fk_ss_site`  FOREIGN KEY (`site_id`)         REFERENCES `site`  (`id`),
@@ -76,7 +78,6 @@ CREATE TABLE `study_site` (
 
 CREATE TABLE `site` (
     `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
-    `site_cd`          VARCHAR(100)    NULL                          COMMENT '기관 코드 (정식 전환 시 부여)',
     `site_name`        VARCHAR(300)    NOT NULL                      COMMENT '기관명',
     `site_address`     VARCHAR(500)    NULL                          COMMENT '기관 주소',
     `stage`            VARCHAR(20)     NOT NULL DEFAULT 'CANDIDATE'  COMMENT 'CANDIDATE / OFFICIAL',
@@ -85,9 +86,8 @@ CREATE TABLE `site` (
     `update_dttm`      DATETIME(6)     NULL,
     `create_user_id`   BIGINT          NULL,
     `update_user_id`   BIGINT          NULL,
-    PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_site_cd` (`site_cd`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='임상기관';
+    PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='임상기관. 기관 번호는 스터디마다 다르므로 study_site.site_no 에 있음';
 
 CREATE TABLE `report_template` (
     `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',

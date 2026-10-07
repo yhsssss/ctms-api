@@ -43,4 +43,6 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
     boolean existsByStudyId(Long studyId);
 
     boolean existsBySiteId(Long siteId);
+
+    boolean existsByStudyIdAndSiteId(Long studyId, Long siteId);
 }

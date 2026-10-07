@@ -13,7 +13,7 @@
             s.project_cd  AS projectCd,
             si.id         AS siteId,
             si.site_name  AS siteName,
-            si.site_cd    AS siteCd,
+            ss.site_no    AS siteNo,
             r.report_type AS reportType,
             r.version_no  AS versionNo,
             r.visit_date      AS visitDate,
@@ -27,6 +27,8 @@
         JOIN study s  ON s.id = r.study_id
         JOIN site si  ON si.id = r.site_id
         JOIN user u   ON u.id = r.cra_id
+        <!-- 사이트 번호는 스터디별(01,02,03...) -->
+        LEFT JOIN study_site ss ON ss.study_id = r.study_id AND ss.site_id = r.site_id
         <where>
             <if test="studyId != null">
                 AND r.study_id = #{studyId}

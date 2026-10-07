@@ -45,18 +45,10 @@ public class SiteController {
         return ApiResponse.ok(SiteResponse.from(site));
     }
 
-    @GetMapping("/next-code")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
-    public ApiResponse<NextCodeResponse> nextCode() {
-        return ApiResponse.ok(new NextCodeResponse(siteService.suggestNextSiteCd()));
-    }
-
     @PatchMapping("/{siteId}/promote")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
-    public ApiResponse<SiteResponse> promote(@PathVariable Long siteId,
-                                             @RequestBody(required = false) PromoteRequest request) {
-        String siteCd = request == null ? null : request.siteCd();
-        return ApiResponse.ok(SiteResponse.from(siteService.promote(siteId, siteCd)));
+    public ApiResponse<SiteResponse> promote(@PathVariable Long siteId) {
+        return ApiResponse.ok(SiteResponse.from(siteService.promote(siteId)));
     }
 
     @PatchMapping("/{siteId}/status")
@@ -75,16 +67,13 @@ public class SiteController {
 
     public record SiteRequest(@NotBlank String siteName, String siteAddress) {}
 
-    public record PromoteRequest(String siteCd) {}
-
-    public record NextCodeResponse(String siteCd) {}
-
     public record StatusRequest(@NotBlank String status) {}
 
-    public record SiteResponse(Long id, String siteCd, String siteName,
+    /** 스터디 밖의 사이트에는 번호가 없음 — 화면은 id 로 표시. 번호는 스터디별 응답(siteNo)에 있음 */
+    public record SiteResponse(Long id, String siteName,
                                String siteAddress, String stage, String status) {
         static SiteResponse from(Site s) {
-            return new SiteResponse(s.getId(), s.getSiteCd(), s.getSiteName(),
+            return new SiteResponse(s.getId(), s.getSiteName(),
                     s.getSiteAddress(), s.getStage(), s.getStatus());
         }
     }

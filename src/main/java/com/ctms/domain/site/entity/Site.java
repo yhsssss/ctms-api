@@ -7,8 +7,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 @Entity
-@Table(name = "site",
-        uniqueConstraints = @UniqueConstraint(name = "uk_site_cd", columnNames = {"site_cd"}))
+@Table(name = "site")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Builder
@@ -23,9 +22,6 @@ public class Site extends BaseEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-
-    @Column(name = "site_cd", length = 100)
-    private String siteCd;
 
     @Column(name = "site_name", nullable = false, length = 300)
     private String siteName;
@@ -46,13 +42,12 @@ public class Site extends BaseEntity {
         this.siteAddress = siteAddress;
     }
 
-    /** Stage : Candidate → Official | 되돌리기는 불가함 */
-    public void promote(String siteCd) {
+    /** Stage : Candidate → Official | 되돌리기는 불가함. 사이트 번호는 스터디 배정 시 study_site 에 붙음 */
+    public void promote() {
         if (isOfficial()) {
             throw new BusinessException(ErrorCode.SITE_ALREADY_OFFICIAL);
         }
-        this.siteCd = siteCd;
-        this.stage  = STAGE_OFFICIAL;
+        this.stage = STAGE_OFFICIAL;
     }
 
     public boolean isOfficial() { return STAGE_OFFICIAL.equals(this.stage); }

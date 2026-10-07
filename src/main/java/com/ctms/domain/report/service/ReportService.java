@@ -373,19 +373,20 @@ public class ReportService {
         List<ReportAnswer> answers = answerRepository.findByReportId(reportId);
         List<ReportAttendee> attendees = attendeeRepository.findByReportId(reportId);
         List<ReportActionItem> actionItems = actionItemRepository.findByReportIdOrderByOrderIndex(reportId);
-        String piName = findPiName(report);
-        return new ReportDetailData(report, piName, answers, attendees, actionItems);
+        Optional<StudySite> studySite = findStudySite(report);
+        return new ReportDetailData(report,
+                studySite.map(StudySite::getPiName).orElse(null),
+                studySite.map(StudySite::getSiteNo).orElse(null),
+                answers, attendees, actionItems);
     }
 
-    /** 사이트 assign이 해제된 경우 null */
+    /** PI 이름과 사이트 번호는 스터디별이라 study_site 에 있음. 사이트 assign이 해제된 경우 empty */
     @Transactional(readOnly = true)
-    public String findPiName(Report report) {
-        return studySiteRepository.findByStudyIdAndSiteId(report.getStudy().getId(), report.getSite().getId())
-                .map(StudySite::getPiName)
-                .orElse(null);
+    public Optional<StudySite> findStudySite(Report report) {
+        return studySiteRepository.findByStudyIdAndSiteId(report.getStudy().getId(), report.getSite().getId());
     }
 
-    public record ReportDetailData(Report report, String piName, List<ReportAnswer> answers,
+    public record ReportDetailData(Report report, String piName, String siteNo, List<ReportAnswer> answers,
                                    List<ReportAttendee> attendees, List<ReportActionItem> actionItems) {}
 
     @Transactional(readOnly = true)

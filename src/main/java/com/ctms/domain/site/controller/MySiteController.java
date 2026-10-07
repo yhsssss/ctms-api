@@ -51,13 +51,13 @@ public class MySiteController {
     }
 
     public record MySiteResponse(Long studyId, String studyTitle, String protocolNo,
-                                 Long siteId, String siteName, String siteCd,
+                                 Long siteId, String siteName, String siteNo,
                                  String stage, String status,
                                  String assignedCraName, long openActionItems) {
         static MySiteResponse from(StudySite ss, long openActionItems) {
             return new MySiteResponse(
                     ss.getStudy().getId(), ss.getStudy().getTitle(), ss.getStudy().getProtocolNo(),
-                    ss.getSite().getId(), ss.getSite().getSiteName(), ss.getSite().getSiteCd(),
+                    ss.getSite().getId(), ss.getSite().getSiteName(), ss.getSiteNo(),
                     ss.getSite().getStage(), ss.getSite().getStatus(),
                     ss.getAssignedCra() != null ? ss.getAssignedCra().getName() : null,
                     openActionItems);
