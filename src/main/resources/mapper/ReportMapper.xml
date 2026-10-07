@@ -9,6 +9,8 @@
             r.id,
             s.id          AS studyId,
             s.title       AS studyName,
+            s.protocol_no AS protocolNo,
+            s.project_cd  AS projectCd,
             si.id         AS siteId,
             si.site_name  AS siteName,
             si.site_cd    AS siteCd,

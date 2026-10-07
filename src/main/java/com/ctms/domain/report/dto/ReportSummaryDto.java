@@ -15,6 +15,8 @@ public class ReportSummaryDto {
     // 이름은 중복될 수 있으므로 화면에서 복합키로 study id/site id 묶어서
     private Long studyId;
     private String studyName;
+    private String protocolNo;
+    private String projectCd;
     private Long siteId;
     private String siteName;
     private String siteCd;
