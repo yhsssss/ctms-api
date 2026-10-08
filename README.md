@@ -70,7 +70,7 @@ Schema is managed manually in [`schema.sql`](schema.sql).
 | `study` | Study master |
 | `study_member` | Study ↔ user assignment (PM / CRA) |
 | `site` | Clinical site master — **study-independent** |
-| `study_site` | Study ↔ site assignment (many-to-many) + the site's assigned CRA |
+| `study_site` | Study ↔ site assignment (many-to-many) + the site's assigned CRA, PI and CRC contact |
 | `report_template` | Per study + report type, versioned, holds `header_config` |
 | `template_section` | Sections inside a template |
 | `template_question` | Questions inside a template (soft-deleted) |
@@ -209,8 +209,7 @@ POST /api/sites
 ```json
 {
   "siteName": "Johns Hopkins Medical Center",
-  "siteAddress": "1800 Orleans St, Baltimore, MD 21287",
-  "piName": "Dr. Robert Hayes"
+  "siteAddress": "1800 Orleans St, Baltimore, MD 21287"
 }
 ```
 
@@ -228,7 +227,7 @@ PATCH /api/sites/{siteId}/promote
 ```
 GET    /api/sites
 GET    /api/sites/{siteId}
-PUT    /api/sites/{siteId}            # siteName / siteAddress / piName
+PUT    /api/sites/{siteId}            # siteName / siteAddress
 PATCH  /api/sites/{siteId}/status     { "status": "active" | "inactive" }
 DELETE /api/sites/{siteId}            # blocked if assigned to a study or it has reports
 ```
@@ -258,9 +257,24 @@ PATCH /api/studies/{studyId}/sites/{siteId}/cra
 > `CRA_NOT_STUDY_MEMBER`. A member still holding sites cannot be removed from the study —
 > reassign those sites first (`CRA_HAS_ASSIGNED_SITES`).
 
+#### PI / CRC Contact of a Site
+PI and CRC can differ per study, so they live on `study_site`, not on `site`. The body replaces all four
+values — omitted fields are cleared.
+```
+PUT /api/studies/{studyId}/sites/{siteId}/contacts
+```
+```json
+{
+  "piName": "Dr. Robert Hayes",
+  "crcName": "Jane Doe",
+  "crcPhone": "410-555-0100",
+  "crcEmail": "jane.doe@example.com"
+}
+```
+
 ```
 GET    /api/studies/{studyId}/members
-GET    /api/studies/{studyId}/sites          # includes assignedCraId / assignedCraName
+GET    /api/studies/{studyId}/sites          # includes assignedCraId / assignedCraName, piName, crc*
 DELETE /api/studies/{studyId}/members/{userId}
 DELETE /api/studies/{studyId}/sites/{siteId}
 ```
