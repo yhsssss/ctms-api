@@ -100,6 +100,9 @@ SITES = [
      '58 Larkspur Avenue, Suite 400, Raleigh, NC 27601', 'CANDIDATE', '2026-10-01T11:00:00'),
 ]
 SITE = {s[0]: s for s in SITES}
+# 튜플 칸 위치는 여기서만 다룸 — SITES 모양이 바뀌면 이 두 줄만 고치면 됨
+SITE_NAME = {sid: name for sid, name, *_ in SITES}
+SITE_ADDRESS = {sid: addr for sid, _, addr, *_ in SITES}
 
 SITE_PEOPLE = {
     1: {'Laura Whitfield': 'Principal Investigator', 'Priya Raman': 'Associate Project Manager',
@@ -643,7 +646,7 @@ DEFAULTS = {
 
 # ── Report helpers ───────────────────────────────────────────────────────────────
 def site_org(site_id):
-    return SITE[site_id][2] + ' (Site)'
+    return SITE_NAME[site_id] + ' (Site)'
 
 
 CRO_ORG = 'KCRN Research, Inc. (CRO)'
@@ -1888,7 +1891,7 @@ def build():
         if r.get('draft_saved'):
             last_dt = t(r['draft_saved'])
 
-        location = r.get('location') or SITE[sid][3]
+        location = r.get('location') or SITE_ADDRESS[sid]
         rpt.add(rid, st, sid, cra, r.get('co_monitor'), rtype, template_ids[tkey], versions[vkey], r['visit_type'],
                 status, d(r['visit_date']), d(r.get('visit_end_date')), location, r.get('additional'),
                 approved_by, submitted_at, approved_at, created, last_dt, cra, last_actor)
