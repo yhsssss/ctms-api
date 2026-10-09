@@ -192,7 +192,7 @@ POST /api/studies
   "sponsor": "Acme Pharma",
   "projectCd": "PRJ-01",
   "drug": "Drug-X",
-  "studyPopulation": "non-healthy",
+  "studyPopulation": "patient",
   "comments": null
 }
 ```

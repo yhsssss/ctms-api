@@ -28,7 +28,7 @@ CREATE TABLE `study` (
     `sponsor`          VARCHAR(200)    NOT NULL                      COMMENT '스폰서',
     `project_cd`       VARCHAR(100)    NULL                          COMMENT '내부 프로젝트 코드',
     `drug`             VARCHAR(200)    NULL                          COMMENT '약물명 또는 코드',
-    `study_population` VARCHAR(50)     NULL                          COMMENT 'healthy / non-healthy',
+    `study_population` VARCHAR(50)     NULL                          COMMENT 'healthy / patient',
     `comments`         TEXT            NULL                          COMMENT '코멘트',
     `status`           VARCHAR(20)     NOT NULL DEFAULT 'active'     COMMENT 'active / closed',
     `create_dttm`      DATETIME(6)     NOT NULL,

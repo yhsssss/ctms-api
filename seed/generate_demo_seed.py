@@ -57,13 +57,13 @@ STUDIES = [
          comments='Indication: Idiopathic Pulmonary Fibrosis (IPF). SAD/MAD design with a food-effect cohort.',
          created=t('2026-02-09T10:12:00')),
     dict(id=2, protocol_no='LVB-110-AMD-201', project_cd='LVAMD2', drug='LV-110 Ophthalmic Solution',
-         sponsor='Lumivista Bio Co., Ltd.', population='non-healthy',
+         sponsor='Lumivista Bio Co., Ltd.', population='patient',
          title='A Phase 2, Multicenter, Randomized, Double-Masked Study of LV-110 Ophthalmic Solution '
                'in Subjects with Neovascular (Wet) Age-Related Macular Degeneration',
          comments='Indication: Neovascular (wet) AMD. Twice-daily topical dosing; anti-VEGF rescue per protocol criteria.',
          created=t('2026-01-19T14:30:00')),
     dict(id=3, protocol_no='DMX-AD-101', project_cd='DMXAD1', drug='DX-415',
-         sponsor='Dermaxis Pharma, Inc.', population='non-healthy',
+         sponsor='Dermaxis Pharma, Inc.', population='patient',
          title='A Phase 1b, Randomized, Double-Blind, Placebo-Controlled, Single and Multiple Ascending '
                'Dose Study of DX-415 in Adults with Moderate-to-Severe Atopic Dermatitis',
          comments='Indication: Atopic Dermatitis. SAD portion locked; MAD portion ongoing at other sites.',
