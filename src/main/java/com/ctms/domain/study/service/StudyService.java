@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 @Service
@@ -118,7 +119,7 @@ public class StudyService {
 
     /**
      * 사이트를 먼저 배정하고 담당 CRA는 나중에 지정.
-     * siteNo 를 비우면 다음 번호를 자동 부여함
+     * siteNo 를 비우면 번호 없이 배정됨 — PSV 단계에서는 번호가 없고, 번호는 나중에 붙일 수 있음
      */
     @Transactional
     public void assignSite(Long studyId, Long siteId, Long craId, String siteNo) {
@@ -131,8 +132,8 @@ public class StudyService {
         if (!site.isActive()) {
             throw new BusinessException(ErrorCode.SITE_IS_INACTIVE);
         }
-        String no = StringUtils.hasText(siteNo) ? normalizeSiteNo(siteNo) : suggestNextSiteNo(studyId);
-        if (studySiteRepository.existsByStudyIdAndSiteNo(studyId, no)) {
+        String no = StringUtils.hasText(siteNo) ? normalizeSiteNo(siteNo) : null;
+        if (no != null && studySiteRepository.existsByStudyIdAndSiteNo(studyId, no)) {
             throw new BusinessException(ErrorCode.SITE_NO_DUPLICATE);
         }
         studySiteRepository.save(StudySite.of(study, site, no, resolveStudyCra(studyId, craId)));
@@ -145,23 +146,28 @@ public class StudyService {
     @Transactional(readOnly = true)
     public String suggestNextSiteNo(Long studyId) {
         int max = studySiteRepository.findSiteNosByStudyId(studyId).stream()
-                .filter(no -> no.matches("\\d+"))
+                .filter(no -> no != null && no.matches("\\d+"))
                 .mapToInt(Integer::parseInt)
                 .max().orElse(0);
         return String.format("%02d", max + 1);
     }
 
-    /** 사이트 번호 변경 — 그 스터디에서 이 사이트에 리포트가 하나라도 있으면 거절 */
+    /**
+     * 사이트 번호 지정·변경·해제.
+     * 처음 붙이는 건 언제든 허용 (PSV 리포트가 있어도) — 번호 없이 끝나는 PSV 에는 영향이 없음.
+     * 이미 붙은 번호를 바꾸거나 지우는 건 SIV 이후 리포트가 생기면 거절 — 그 리포트들이 번호를 달고 있음
+     */
     @Transactional
     public StudySite updateSiteNo(Long studyId, Long siteId, String siteNo) {
         StudySite studySite = studySiteRepository.findByStudyIdAndSiteIdWithSiteAndCra(studyId, siteId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.SITE_NOT_ASSIGNED));
-        String no = normalizeSiteNo(siteNo);
-        if (no.equals(studySite.getSiteNo())) return studySite;
-        if (reportRepository.existsByStudyIdAndSiteId(studyId, siteId)) {
+        String no = StringUtils.hasText(siteNo) ? normalizeSiteNo(siteNo) : null;
+        if (Objects.equals(no, studySite.getSiteNo())) return studySite;
+        if (studySite.getSiteNo() != null
+                && reportRepository.existsByStudyIdAndSiteIdAndReportTypeNot(studyId, siteId, "PSV")) {
             throw new BusinessException(ErrorCode.SITE_NO_LOCKED);
         }
-        if (studySiteRepository.existsByStudyIdAndSiteNo(studyId, no)) {
+        if (no != null && studySiteRepository.existsByStudyIdAndSiteNo(studyId, no)) {
             throw new BusinessException(ErrorCode.SITE_NO_DUPLICATE);
         }
         studySite.changeSiteNo(no);

@@ -28,8 +28,11 @@ public class StudySite extends BaseEntity {
     @JoinColumn(name = "site_id", nullable = false)
     private Site site;
 
-    /** 스터디 안에서의 사이트 번호 (01, 02 ...). 같은 기관도 스터디마다 번호가 다름 */
-    @Column(name = "site_no", nullable = false, length = 20)
+    /**
+     * 스터디 안에서의 사이트 번호 (01, 02 ...). 같은 기관도 스터디마다 번호가 다름
+     * 비어 있을 수 있음 (PSV와 같이 번호가 아직 없는 경우, 나중에 붙일수 있음)
+     */
+    @Column(name = "site_no", length = 20)
     private String siteNo;
 
     @ManyToOne(fetch = FetchType.LAZY)

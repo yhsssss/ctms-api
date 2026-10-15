@@ -57,7 +57,7 @@ CREATE TABLE `study_site` (
     `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
     `study_id`         BIGINT          NOT NULL                      COMMENT '스터디 FK',
     `site_id`          BIGINT          NOT NULL                      COMMENT '사이트 FK',
-    `site_no`          VARCHAR(20)     NOT NULL                      COMMENT '스터디 안에서의 사이트 번호 (01, 02 ...). 배정 시 부여',
+    `site_no`          VARCHAR(20)     NULL                          COMMENT '스터디 안에서의 사이트 번호 (01, 02 ...). 비어 있을 수 있음(PSV 단계 등), 나중에 부여',
     `assigned_cra_id`  BIGINT          NULL                          COMMENT '담당 CRA FK (사이트당 1명, CRA는 여러 사이트 담당 가능)',
     `pi_name`          VARCHAR(100)    NULL                          COMMENT 'PI 이름 (스터디별로 다를 수 있음)',
     `crc_name`         VARCHAR(100)    NULL                          COMMENT 'CRC 이름',

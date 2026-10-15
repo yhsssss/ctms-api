@@ -145,6 +145,9 @@ STUDY_SITES = [
      'cmendes@baysideskin.example', '2025-01-07T11:10:00'),
 ]
 
+# 아직 사이트 번호가 없는 (PSV 단계) (study, site) — PSV 리포트만 만들 수 있음
+CANDIDATE_SITES = {(1, 2), (2, 8)}
+
 # study, user, role, created
 STUDY_MEMBERS = [
     (1, GRACE, 'PM', '2026-02-09T10:20:00'), (1, MICHAEL, 'PM', '2026-02-09T10:21:00'),
@@ -456,11 +459,11 @@ def cov_sections():
     ]
 
 
-def header_config(study_population=True):
+def header_config(study_population=True, site_no=True):
     return json.dumps({
         'studyInfo': {'client': True, 'protocolNo': True, 'projectCd': True, 'drug': True,
                       'studyPopulation': study_population},
-        'siteInfo': {'piName': True, 'siteName': True, 'siteNo': True, 'siteAddress': True},
+        'siteInfo': {'piName': True, 'siteName': True, 'siteNo': site_no, 'siteAddress': True},
         'tripInfo': {'dateOfVisit': True, 'typeOfVisit': True, 'monitor': True, 'coMonitor': True,
                      'visitLocation': True, 'visitAttendees': True, 'sitePersonnel': True},
     }, separators=(',', ':'))
@@ -468,13 +471,13 @@ def header_config(study_population=True):
 
 # key, study, type, version, active, nickname, created, creator, header, sections
 TEMPLATES = [
-    ('A_PSV', 1, 'PSV', 1, True, 'Initial release', '2026-02-16T10:30:00', GRACE, header_config(True), psv_sections(True)),
+    ('A_PSV', 1, 'PSV', 1, True, 'Initial release', '2026-02-16T10:30:00', GRACE, header_config(True, site_no=False), psv_sections(True)),
     ('A_SIV', 1, 'SIV', 1, True, 'Initial release', '2026-04-20T15:10:00', GRACE, header_config(True), siv_sections()),
     ('A_IMV', 1, 'IMV', 1, True, 'Initial release', '2026-06-15T09:45:00', GRACE, header_config(True),
      imv_sections(lab=True, images=False, next_visit=True)),
     ('A_COV', 1, 'COV', 1, True, 'Initial release', '2026-06-15T10:05:00', GRACE, header_config(True), cov_sections()),
 
-    ('B_PSV', 2, 'PSV', 1, True, 'Initial release', '2026-01-26T11:00:00', DANIEL, header_config(False), psv_sections(False)),
+    ('B_PSV', 2, 'PSV', 1, True, 'Initial release', '2026-01-26T11:00:00', DANIEL, header_config(False, site_no=False), psv_sections(False)),
     ('B_SIV', 2, 'SIV', 1, True, 'Initial release', '2026-03-30T16:20:00', DANIEL, header_config(False), siv_sections()),
     ('B_IMV1', 2, 'IMV', 1, False, 'IMV template 27Apr2026', '2026-04-27T10:00:00', DANIEL, header_config(False),
      imv_sections(lab=False, images=False, next_visit=False)),
@@ -482,7 +485,7 @@ TEMPLATES = [
      header_config(False), imv_sections(lab=True, images=True, next_visit=True)),
     ('B_COV', 2, 'COV', 1, True, 'Initial release', '2026-06-30T14:30:00', DANIEL, header_config(False), cov_sections()),
 
-    ('C_PSV', 3, 'PSV', 1, True, 'Initial release', '2025-01-13T10:00:00', RACHEL, header_config(False), psv_sections(False)),
+    ('C_PSV', 3, 'PSV', 1, True, 'Initial release', '2025-01-13T10:00:00', RACHEL, header_config(False, site_no=False), psv_sections(False)),
     ('C_SIV', 3, 'SIV', 1, True, 'Initial release', '2025-02-24T13:15:00', RACHEL, header_config(False), siv_sections()),
     ('C_IMV', 3, 'IMV', 1, True, 'Initial release', '2025-05-05T09:20:00', RACHEL, header_config(False),
      imv_sections(lab=True, images=False, next_visit=True)),
@@ -1796,13 +1799,15 @@ def build():
 
     study_site = Table('study_site', ['id', 'study_id', 'site_id', 'site_no', 'assigned_cra_id', 'pi_name',
                                       'crc_name', 'crc_phone', 'crc_email', 'create_dttm', 'create_user_id'])
-    # 사이트 번호는 스터디마다 01 부터, 사이트 id 순
+    # 사이트 번호는 스터디마다 01 부터 사이트 id 순.
+    # CANDIDATE_SITES (PSV 단계)는 번호 없이 둠
     site_no = {}
     for st in sorted({st for st, *_ in STUDY_SITES}):
-        sids = sorted(sid for s_st, sid, *_ in STUDY_SITES if s_st == st)
+        sids = sorted(sid for s_st, sid, *_ in STUDY_SITES
+                      if s_st == st and (s_st, sid) not in CANDIDATE_SITES)
         site_no.update({(st, sid): f'{n:02d}' for n, sid in enumerate(sids, 1)})
     for i, (st, sid, cra, pi, crc, phone, email, created) in enumerate(STUDY_SITES, 1):
-        study_site.add(i, st, sid, site_no[(st, sid)], cra, pi, crc, phone, email, t(created), ADMIN)
+        study_site.add(i, st, sid, site_no.get((st, sid)), cra, pi, crc, phone, email, t(created), ADMIN)
 
     # ── templates
     template = Table('report_template', ['id', 'study_id', 'report_type', 'version_no', 'nickname', 'is_active',
@@ -1865,6 +1870,8 @@ def build():
         tkey = r['template']
         assert TEMPLATES[template_ids[tkey] - 1][1] == st and TEMPLATES[template_ids[tkey] - 1][2] == rtype, tkey
         cra = cra_of[(st, sid)]
+        # 앱과 같은 규칙 — 번호 없는 사이트는 PSV 만
+        assert (st, sid) not in CANDIDATE_SITES or rtype == 'PSV', (st, sid, rtype)
         vkey = (st, sid, rtype)
         versions[vkey] = versions.get(vkey, 0) + 1
         assert rtype not in ('PSV', 'SIV') or versions[vkey] == 1, vkey

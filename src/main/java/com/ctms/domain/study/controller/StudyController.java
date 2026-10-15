@@ -103,7 +103,7 @@ public class StudyController {
         return ApiResponse.ok(new NextSiteNoResponse(studyService.suggestNextSiteNo(studyId)));
     }
 
-    /** siteNo 를 생략하면 다음 번호를 자동 부여 */
+    /** siteNo 를 생략하면 (PSV의 경우) 번호 없이 생성 */
     @PostMapping("/{studyId}/sites/{siteId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<Void> assignSite(@PathVariable Long studyId, @PathVariable Long siteId,
@@ -114,7 +114,7 @@ public class StudyController {
         return ApiResponse.ok();
     }
 
-    /** 사이트 번호 변경 — 리포트가 생긴 뒤에는 SITE_NO_LOCKED */
+    /** 사이트 번호 지정·변경·해제. SIV 이후 리포트가 있으면 변경·해제는 SITE_NO_LOCKED */
     @PatchMapping("/{studyId}/sites/{siteId}/site-no")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<SiteResponse> updateSiteNo(@PathVariable Long studyId, @PathVariable Long siteId,
@@ -174,7 +174,7 @@ public class StudyController {
 
     public record AssignSiteRequest(Long craId, String siteNo) {}
 
-    public record SiteNoRequest(@NotBlank String siteNo) {}
+    public record SiteNoRequest(String siteNo) {}
 
     public record NextSiteNoResponse(String siteNo) {}
 

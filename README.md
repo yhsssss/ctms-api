@@ -85,14 +85,22 @@ Schema is managed manually in [`schema.sql`](schema.sql).
 ### Things worth knowing
 
 **Sites are global, not owned by a study.**
-`site.site_cd` is `UNIQUE` across the whole table (and `NULL` until the site becomes official) — it is *not*
-unique per study. A site is linked to one or more studies through `study_site`.
+`site` holds only the institution (name, address). It is linked to one or more studies through `study_site`,
+and everything study-specific — site number, CRA, PI, CRC — lives there.
 
-**Site lifecycle: `stage` = `CANDIDATE` → `OFFICIAL`.**
-A newly created site has no `site_cd` and starts as `CANDIDATE`. The code is assigned only when the site is
-promoted to `OFFICIAL` (`PATCH /api/sites/{siteId}/promote`) — omit the code and the server suggests the next
-`SITE-00N`. Reports can only be created for `OFFICIAL` sites.
-`status` (`active` / `inactive`) is separate from `stage` and controls whether the site can be assigned.
+**Site number = selection, per study.**
+`study_site.site_no` is the site's number inside one study (`01`, `02`, …) and is **nullable**:
+- no number → the site is still a **candidate** (PSV stage). Only a PSV can be written for it.
+- number assigned (`PATCH …/site-no`) → the site is **selected**. SIV / IMV / COV need a number
+  (`SITE_NO_REQUIRED` otherwise).
+
+A PSV ends without a number even if the site is selected later — PSV templates hide Site No. by default
+(`siteInfo.siteNo: false` in their header config). `UNIQUE (study_id, site_no)` still prevents duplicates;
+MySQL allows any number of `NULL`s.
+
+`site.stage` (`CANDIDATE` → `OFFICIAL`, `PATCH /api/sites/{siteId}/promote`) only marks the institution record
+as verified — it no longer gates reports. `status` (`active` / `inactive`) controls whether the site can be
+assigned.
 
 **One CRA per site, per study.**
 The assigned CRA lives on `study_site.assigned_cra_id`, not on `site` — the same site can be used by several
@@ -213,15 +221,11 @@ POST /api/sites
 }
 ```
 
-#### Promote to an Official Site
-Assigns the site code. Send an empty body (or omit `siteCd`) to use the suggested next code.
+#### Mark as Official
+Marks the institution record as verified. Does not affect which reports can be written.
 ```
 PATCH /api/sites/{siteId}/promote
 ```
-```json
-{ "siteCd": "SITE-001" }
-```
-> `GET /api/sites/next-code` returns the suggested code without promoting.
 
 #### Other site endpoints
 ```
@@ -240,10 +244,22 @@ DELETE /api/sites/{siteId}            # blocked if assigned to a study or it has
 POST /api/studies/{studyId}/members/{userId}     # PM or CRA
 POST /api/studies/{studyId}/sites/{siteId}       # site must be active
 ```
-The site assignment accepts an optional body naming the CRA in charge of that site:
+The site assignment accepts an optional body naming the CRA in charge and the site number:
 ```json
-{ "craId": 3 }
+{ "craId": 3, "siteNo": null }
 ```
+Leave `siteNo` out (or `null`) while the site is a candidate — that is the normal case at PSV.
+
+#### Assign the Site Number (= selection)
+```
+PATCH /api/studies/{studyId}/sites/{siteId}/site-no
+```
+```json
+{ "siteNo": "04" }
+```
+> Assigning a first number is always allowed, even after a PSV. Changing or clearing (`null`) an existing
+> number is refused with `SITE_NO_LOCKED` once the site has SIV / IMV / COV reports in that study.
+> `GET /api/studies/{studyId}/sites/next-no` suggests the next free number.
 
 #### Assign the CRA in Charge of a Site
 One CRA per site; the same CRA may cover several sites in the study. Send an empty body to clear it.
@@ -408,8 +424,8 @@ POST /api/reports
   "visitType": "ON_SITE"
 }
 ```
-> The site must be assigned to the study and already promoted to `OFFICIAL` —
-> otherwise `SITE_NOT_ASSIGNED` / `SITE_NOT_OFFICIAL`.
+> The site must be assigned to the study (`SITE_NOT_ASSIGNED`). PSV can be written for a candidate site;
+> SIV / IMV / COV need the site number first (`SITE_NO_REQUIRED`).
 > `versionNo` is assigned automatically per study + site + report type.
 > The report's CRA is the site's **assigned CRA**, not whoever sends the request — see below.
 

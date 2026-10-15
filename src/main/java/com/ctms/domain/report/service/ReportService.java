@@ -80,8 +80,14 @@ public class ReportService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.STUDY_NOT_FOUND));
         Site site = siteRepository.findById(siteId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.SITE_NOT_FOUND));
-        if (!site.isOfficial()) {
-            throw new BusinessException(ErrorCode.SITE_NOT_OFFICIAL);
+        // PSV - site_no 필요 없음
+        if (!"PSV".equals(reportType)) {
+            boolean notSelected = studySiteRepository.findByStudyIdAndSiteId(studyId, siteId)
+                    .filter(ss -> ss.getSiteNo() == null)
+                    .isPresent();
+            if (notSelected) {
+                throw new BusinessException(ErrorCode.SITE_NO_REQUIRED);
+            }
         }
         // 템플릿이 없으면 리포트를 만들 수 없음.
         // 여기서 잡은 버전을 리포트에 고정 — 이후 템플릿이 바뀌어도 이 보고서는 그대로

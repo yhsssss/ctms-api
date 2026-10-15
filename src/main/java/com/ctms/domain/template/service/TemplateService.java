@@ -33,6 +33,15 @@ public class TemplateService {
         "\"siteInfo\":{\"piName\":true,\"siteName\":true,\"siteNo\":true,\"siteAddress\":true}," +
         "\"tripInfo\":{\"dateOfVisit\":true,\"typeOfVisit\":true,\"monitor\":true,\"coMonitor\":true,\"visitLocation\":true,\"visitAttendees\":true,\"sitePersonnel\":true}}";
 
+    /**
+     * PSV는 나중에 번호가 붙어도 보이지 않음 (PSV 화면/PDF)
+     */
+    static String defaultHeaderConfig(String reportType) {
+        return "PSV".equals(reportType)
+                ? DEFAULT_HEADER_CONFIG.replace("\"siteNo\":true", "\"siteNo\":false")
+                : DEFAULT_HEADER_CONFIG;
+    }
+
     private final ReportTemplateRepository templateRepository;
     private final TemplateSectionRepository sectionRepository;
     private final TemplateQuestionRepository questionRepository;
@@ -50,7 +59,7 @@ public class TemplateService {
         }
         Study study = studyRepository.findById(studyId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.STUDY_NOT_FOUND));
-        String headerConfig = DEFAULT_HEADER_CONFIG;
+        String headerConfig = defaultHeaderConfig(reportType);
         if (copyFromTemplateId != null) {
             ReportTemplate source = getTemplateById(copyFromTemplateId);
             // inherit header config from source if present
@@ -98,7 +107,7 @@ public class TemplateService {
         int nextVersion = templateRepository.findMaxVersionNo(studyId, reportType) + 1;
 
         // headerConfig: copy from source if available, else default
-        String headerConfig = DEFAULT_HEADER_CONFIG;
+        String headerConfig = defaultHeaderConfig(reportType);
         if (sourceTemplateId != null) {
             ReportTemplate src = getTemplateById(sourceTemplateId);
             if (src.getHeaderConfig() != null) headerConfig = src.getHeaderConfig();

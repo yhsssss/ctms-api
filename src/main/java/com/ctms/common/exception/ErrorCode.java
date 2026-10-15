@@ -35,9 +35,9 @@ public enum ErrorCode {
     SITE_IS_INACTIVE(HttpStatus.CONFLICT, "Cannot assign: this site is inactive. Activate it first."),
     SITE_STATUS_INVALID(HttpStatus.BAD_REQUEST, "Status must be either 'active' or 'inactive'"),
     SITE_ALREADY_OFFICIAL(HttpStatus.CONFLICT, "This site is already an official site"),
-    SITE_NOT_OFFICIAL(HttpStatus.CONFLICT, "Cannot create a report: this site is still a candidate"),
+    SITE_NO_REQUIRED(HttpStatus.CONFLICT, "Assign a site number (site selection) before creating SIV, IMV or COV reports"),
     SITE_NO_INVALID(HttpStatus.BAD_REQUEST, "Site number may contain only letters, digits and '-' (max 20)"),
-    SITE_NO_LOCKED(HttpStatus.CONFLICT, "Cannot change the site number: this site already has reports in the study"),
+    SITE_NO_LOCKED(HttpStatus.CONFLICT, "Cannot change the site number: this site already has SIV/IMV/COV reports in the study"),
 
     // Study (delete)
     STUDY_HAS_SITES(HttpStatus.CONFLICT, "Cannot delete: this study has assigned sites. Remove all sites first."),

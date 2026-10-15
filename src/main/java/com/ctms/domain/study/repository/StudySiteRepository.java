@@ -18,7 +18,7 @@ public interface StudySiteRepository extends JpaRepository<StudySite, Long> {
     void deleteByStudyId(Long studyId);
 
     @Query("SELECT ss FROM StudySite ss JOIN FETCH ss.site s LEFT JOIN FETCH ss.assignedCra " +
-           "WHERE ss.study.id = :studyId ORDER BY ss.siteNo")
+           "WHERE ss.study.id = :studyId ORDER BY CASE WHEN ss.siteNo IS NULL THEN 1 ELSE 0 END, ss.siteNo")
     List<StudySite> findByStudyIdWithSiteAndCra(Long studyId);
 
     @Query("SELECT ss FROM StudySite ss JOIN FETCH ss.site s LEFT JOIN FETCH ss.assignedCra " +
@@ -32,7 +32,7 @@ public interface StudySiteRepository extends JpaRepository<StudySite, Long> {
            JOIN FETCH ss.study st
            LEFT JOIN FETCH ss.assignedCra
            WHERE ss.assignedCra.id = :craId
-           ORDER BY st.protocolNo, ss.siteNo
+           ORDER BY st.protocolNo, CASE WHEN ss.siteNo IS NULL THEN 1 ELSE 0 END, ss.siteNo
            """)
     List<StudySite> findAssignedToCra(@Param("craId") Long craId);
 
@@ -42,7 +42,7 @@ public interface StudySiteRepository extends JpaRepository<StudySite, Long> {
            JOIN FETCH ss.site s
            JOIN FETCH ss.study st
            LEFT JOIN FETCH ss.assignedCra
-           ORDER BY st.protocolNo, ss.siteNo
+           ORDER BY st.protocolNo, CASE WHEN ss.siteNo IS NULL THEN 1 ELSE 0 END, ss.siteNo
            """)
     List<StudySite> findAllWithStudyAndSite();
 
