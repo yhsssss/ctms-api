@@ -49,14 +49,13 @@ public class SecurityConfig {
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/studies/**").hasAnyRole("ADMIN", "PM")
                 .requestMatchers(HttpMethod.PUT, "/api/studies/**").hasAnyRole("ADMIN", "PM")
+                // 뱅크 조회는 CRA 도 (템플릿으로 가져오기), 뱅크 편집은 ADMIN/PM
+                .requestMatchers(HttpMethod.GET, "/api/question-bank/**").hasAnyRole("ADMIN", "PM", "CRA")
                 .requestMatchers("/api/question-bank/**").hasAnyRole("ADMIN", "PM")
-                // CRA는 for-report(GET)만 접근 허용, 나머지 템플릿 편집은 ADMIN/PM만
+                // 템플릿 세부 권한(버전 관리는 ADMIN/PM, 스터디 멤버 여부)은 컨트롤러·서비스에서
                 .requestMatchers(HttpMethod.GET, "/api/templates/for-report").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/templates/available").authenticated()
-                .requestMatchers(HttpMethod.POST, "/api/templates/**").hasAnyRole("ADMIN", "PM")
-                .requestMatchers(HttpMethod.PUT, "/api/templates/**").hasAnyRole("ADMIN", "PM")
-                .requestMatchers(HttpMethod.DELETE, "/api/templates/**").hasAnyRole("ADMIN", "PM")
-                .requestMatchers(HttpMethod.GET, "/api/templates/**").hasAnyRole("ADMIN", "PM")
+                .requestMatchers("/api/templates/**").hasAnyRole("ADMIN", "PM", "CRA")
                 // 본인 정보는 역할이 없어도 조회 가능 - (역할 미지정 안내용)
                 .requestMatchers(HttpMethod.GET, "/api/users/me").authenticated()
                 // 그 외에는 CTMS 역할이 지정된 사용자만 — portal 에서 갓 들어온 미지정 사용자 차단

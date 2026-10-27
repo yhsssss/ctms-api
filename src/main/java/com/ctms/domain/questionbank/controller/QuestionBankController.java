@@ -26,7 +26,7 @@ public class QuestionBankController {
 
     /** 전체 목록 (관리 화면) */
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
     public ApiResponse<List<BankItemResponse>> getAll(
             @RequestParam(required = false) String reportType) {
         List<QuestionBank> items = reportType != null

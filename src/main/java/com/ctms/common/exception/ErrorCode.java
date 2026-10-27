@@ -47,6 +47,8 @@ public enum ErrorCode {
     TEMPLATE_NOT_FOUND(HttpStatus.NOT_FOUND, "Template not found"),
     TEMPLATE_ALREADY_EXISTS(HttpStatus.CONFLICT, "A template for this study and report type already exists"),
     TEMPLATE_IN_USE(HttpStatus.CONFLICT, "Cannot delete: reports have been submitted using this template version"),
+    TEMPLATE_LOCKED(HttpStatus.CONFLICT, "This version is already used by reports and can no longer be edited. Create a new version to make changes."),
+    TEMPLATE_NOT_STUDY_MEMBER(HttpStatus.FORBIDDEN, "Only members of this study can edit its templates"),
     SECTION_NOT_FOUND(HttpStatus.NOT_FOUND, "Section not found"),
     QUESTION_NOT_FOUND(HttpStatus.NOT_FOUND, "Question not found"),
     QUESTION_FIELD_NOT_FOUND(HttpStatus.NOT_FOUND, "Question input field not found"),

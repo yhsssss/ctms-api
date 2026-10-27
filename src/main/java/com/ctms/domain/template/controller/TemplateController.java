@@ -5,12 +5,14 @@ import com.ctms.domain.questionbank.entity.QuestionBankField;
 import com.ctms.domain.questionbank.service.QuestionBankService;
 import com.ctms.domain.template.entity.*;
 import com.ctms.domain.template.service.TemplateService;
+import com.ctms.infrastructure.security.UserPrincipal;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
@@ -28,11 +30,18 @@ public class TemplateController {
     private final TemplateService templateService;
     private final QuestionBankService questionBankService;
 
+    private TemplateResponse toResponse(ReportTemplate t) {
+        return TemplateResponse.from(t, templateService.projectCd(t.getStudy().getId()),
+                templateService.reportCount(t.getId()));
+    }
+
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
     public ApiResponse<List<TemplateResponse>> getByStudy(@RequestParam Long studyId) {
+        Map<Long, Long> counts = templateService.reportCountsByStudy(studyId);
+        String projectCd = templateService.projectCd(studyId);
         return ApiResponse.ok(templateService.getByStudy(studyId).stream()
-                .map(TemplateResponse::from).toList());
+                .map(t -> TemplateResponse.from(t, projectCd, counts.getOrDefault(t.getId(), 0L))).toList());
     }
 
     /**
@@ -68,9 +77,11 @@ public class TemplateController {
 
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
-    public ApiResponse<TemplateResponse> createTemplate(@Valid @RequestBody CreateTemplateRequest req) {
+    public ApiResponse<TemplateResponse> createTemplate(@Valid @RequestBody CreateTemplateRequest req,
+                                                        @AuthenticationPrincipal UserPrincipal principal) {
+        templateService.requireMember(req.studyId(), principal);
         ReportTemplate template = templateService.createTemplate(req.studyId(), req.reportType(), req.copyFromTemplateId());
-        return ApiResponse.ok(TemplateResponse.from(template));
+        return ApiResponse.ok(toResponse(template));
     }
 
     /** 다른 스터디의 동일 reportType active 템플릿 목록 (복사 소스 선택용) */
@@ -98,80 +109,92 @@ public class TemplateController {
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<TemplateResponse> createVersion(
             @PathVariable Long templateId,
-            @RequestBody(required = false) NewVersionRequest req) {
+            @RequestBody(required = false) NewVersionRequest req,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        templateService.requireMemberOfTemplate(templateId, principal);
         ReportTemplate source = templateService.getTemplateById(templateId);
         Long sourceId = (req != null && req.copyFromTemplateId() != null) ? req.copyFromTemplateId() : null;
         ReportTemplate newTemplate = templateService.createVersion(
                 source.getStudy().getId(), source.getReportType(), sourceId);
-        return ApiResponse.ok(TemplateResponse.from(newTemplate));
+        return ApiResponse.ok(toResponse(newTemplate));
     }
 
     /** 닉네임 업데이트 */
     @PutMapping("/{templateId}/nickname")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<TemplateResponse> updateNickname(@PathVariable Long templateId,
-                                                        @RequestBody NicknameRequest req) {
-        return ApiResponse.ok(TemplateResponse.from(
-                templateService.updateNickname(templateId, req.nickname())));
+                                                        @RequestBody NicknameRequest req,
+                                                        @AuthenticationPrincipal UserPrincipal principal) {
+        templateService.requireMemberOfTemplate(templateId, principal);
+        return ApiResponse.ok(toResponse(templateService.updateNickname(templateId, req.nickname())));
     }
 
     /** 특정 버전을 active로 변경 */
     @PutMapping("/{templateId}/activate")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
-    public ApiResponse<TemplateResponse> activateVersion(@PathVariable Long templateId) {
-        return ApiResponse.ok(TemplateResponse.from(templateService.activateVersion(templateId)));
+    public ApiResponse<TemplateResponse> activateVersion(@PathVariable Long templateId,
+                                                         @AuthenticationPrincipal UserPrincipal principal) {
+        templateService.requireMemberOfTemplate(templateId, principal);
+        return ApiResponse.ok(toResponse(templateService.activateVersion(templateId)));
     }
 
     /** 버전 삭제. 해당 버전으로 작성된 리포트가 있으면 409 반환 */
     @DeleteMapping("/{templateId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
-    public ApiResponse<Void> deleteTemplate(@PathVariable Long templateId) {
+    public ApiResponse<Void> deleteTemplate(@PathVariable Long templateId, @AuthenticationPrincipal UserPrincipal principal) {
+        templateService.requireMemberOfTemplate(templateId, principal);
         templateService.deleteTemplate(templateId);
         return ApiResponse.ok();
     }
 
     /** 헤더 설정 업데이트 */
     @PatchMapping("/{templateId}/header-config")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
     public ApiResponse<TemplateResponse> updateHeaderConfig(
             @PathVariable Long templateId,
-            @RequestBody UpdateHeaderConfigRequest req) {
-        return ApiResponse.ok(TemplateResponse.from(
-                templateService.updateHeaderConfig(templateId, req.headerConfig())));
+            @RequestBody UpdateHeaderConfigRequest req,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        templateService.requireEditable(templateId, principal);
+        return ApiResponse.ok(toResponse(templateService.updateHeaderConfig(templateId, req.headerConfig())));
     }
 
     @GetMapping("/{templateId}/sections")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
     public ApiResponse<List<SectionResponse>> getSections(@PathVariable Long templateId) {
         return ApiResponse.ok(templateService.getSections(templateId).stream()
                 .map(SectionResponse::from).toList());
     }
 
     @PostMapping("/{templateId}/sections")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
     public ApiResponse<SectionResponse> addSection(@PathVariable Long templateId,
-                                                   @Valid @RequestBody SectionRequest req) {
+                                                   @Valid @RequestBody SectionRequest req,
+                                                   @AuthenticationPrincipal UserPrincipal principal) {
+        templateService.requireEditable(templateId, principal);
         TemplateSection section = templateService.addSection(templateId, req.sectionTitle(), req.orderIndex());
         return ApiResponse.ok(SectionResponse.from(section));
     }
 
     @PutMapping("/sections/{sectionId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
     public ApiResponse<SectionResponse> updateSection(@PathVariable Long sectionId,
-                                                      @Valid @RequestBody SectionRequest req) {
+                                                      @Valid @RequestBody SectionRequest req,
+                                                      @AuthenticationPrincipal UserPrincipal principal) {
+        templateService.requireEditableSection(sectionId, principal);
         TemplateSection section = templateService.updateSection(sectionId, req.sectionTitle(), req.orderIndex());
         return ApiResponse.ok(SectionResponse.from(section));
     }
 
     @DeleteMapping("/sections/{sectionId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
-    public ApiResponse<Void> deleteSection(@PathVariable Long sectionId) {
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
+    public ApiResponse<Void> deleteSection(@PathVariable Long sectionId, @AuthenticationPrincipal UserPrincipal principal) {
+        templateService.requireEditableSection(sectionId, principal);
         templateService.deleteSection(sectionId);
         return ApiResponse.ok();
     }
 
     @GetMapping("/{templateId}/questions")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
     public ApiResponse<List<QuestionResponse>> getQuestions(@PathVariable Long templateId) {
         List<TemplateQuestion> questions = templateService.getQuestions(templateId);
         Map<Long, List<TemplateQuestionField>> fields = templateService.getFieldsByQuestions(questions);
@@ -181,36 +204,43 @@ public class TemplateController {
     }
 
     @PostMapping("/{templateId}/questions")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
     public ApiResponse<QuestionResponse> addQuestion(@PathVariable Long templateId,
-                                                     @Valid @RequestBody QuestionRequest req) {
+                                                     @Valid @RequestBody QuestionRequest req,
+                                                     @AuthenticationPrincipal UserPrincipal principal) {
+        templateService.requireEditable(templateId, principal);
         TemplateQuestion question = templateService.addQuestion(
                 templateId, req.sectionId(), req.label(), req.orderIndex(), req.toFieldInputs());
         return ApiResponse.ok(QuestionResponse.from(question, templateService.getFields(question.getId())));
     }
 
     @PutMapping("/questions/{questionId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
     public ApiResponse<QuestionResponse> updateQuestion(@PathVariable Long questionId,
-                                                        @Valid @RequestBody QuestionRequest req) {
+                                                        @Valid @RequestBody QuestionRequest req,
+                                                        @AuthenticationPrincipal UserPrincipal principal) {
+        templateService.requireEditableQuestion(questionId, principal);
         TemplateQuestion question = templateService.updateQuestion(
                 questionId, req.sectionId(), req.label(), req.orderIndex(), req.toFieldInputs());
         return ApiResponse.ok(QuestionResponse.from(question, templateService.getFields(question.getId())));
     }
 
     @DeleteMapping("/questions/{questionId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
-    public ApiResponse<Void> deleteQuestion(@PathVariable Long questionId) {
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
+    public ApiResponse<Void> deleteQuestion(@PathVariable Long questionId, @AuthenticationPrincipal UserPrincipal principal) {
+        templateService.requireEditableQuestion(questionId, principal);
         templateService.deleteQuestion(questionId);
         return ApiResponse.ok();
     }
 
     /** Question Bank에서 선택한 항목들을 템플릿 질문으로 복사 */
     @PostMapping("/{templateId}/import-from-bank")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
     public ApiResponse<List<QuestionResponse>> importFromBank(
             @PathVariable Long templateId,
-            @RequestBody ImportFromBankRequest req) {
+            @RequestBody ImportFromBankRequest req,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        templateService.requireEditable(templateId, principal);
         int startOrder = templateService.getQuestions(templateId).size();
         List<QuestionResponse> added = questionBankService.findByIds(req.questionBankIds()).stream()
                 .map(bank -> templateService.addQuestion(
@@ -263,13 +293,16 @@ public class TemplateController {
         }
     }
 
-    public record TemplateResponse(Long id, Long studyId, String reportType,
+    public record TemplateResponse(Long id, Long studyId, String reportType, String name,
                                    int versionNo, String nickname, boolean isActive,
-                                   LocalDateTime updateDttm, String headerConfig) {
-        static TemplateResponse from(ReportTemplate t) {
+                                   LocalDateTime updateDttm, String headerConfig,
+                                   long reportCount) {
+        static TemplateResponse from(ReportTemplate t, String projectCd, long reportCount) {
             return new TemplateResponse(t.getId(), t.getStudy().getId(), t.getReportType(),
+                    t.displayName(projectCd),
                     t.getVersionNo(), t.getNickname(), t.isActive(), t.getUpdateDttm(),
-                    t.getHeaderConfig() != null ? t.getHeaderConfig() : TemplateService.DEFAULT_HEADER_CONFIG);
+                    t.getHeaderConfig() != null ? t.getHeaderConfig() : TemplateService.DEFAULT_HEADER_CONFIG,
+                    reportCount);
         }
     }
 

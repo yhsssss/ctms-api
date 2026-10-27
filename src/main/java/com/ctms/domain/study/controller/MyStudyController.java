@@ -45,13 +45,13 @@ public class MyStudyController {
     private final UserRepository userRepository;
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
     @Transactional(readOnly = true)
     public ApiResponse<List<MyStudyResponse>> list(@AuthenticationPrincipal UserPrincipal principal) {
         var actor = userRepository.findById(principal.getId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
-        List<Study> studies = actor.getRole() == Role.PM
+        List<Study> studies = actor.getRole() == Role.PM || actor.getRole() == Role.CRA
                 ? studyMemberRepository.findByUserIdWithStudy(principal.getId()).stream()
                         .map(m -> m.getStudy()).distinct().toList()
                 : studyRepository.findAll();

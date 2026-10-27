@@ -3,7 +3,9 @@ package com.ctms.domain.template.service;
 import com.ctms.common.exception.BusinessException;
 import com.ctms.common.exception.ErrorCode;
 import com.ctms.domain.report.repository.ReportAnswerRepository;
+import com.ctms.domain.report.repository.ReportRepository;
 import com.ctms.domain.study.entity.Study;
+import com.ctms.domain.study.repository.StudyMemberRepository;
 import com.ctms.domain.study.repository.StudyRepository;
 import com.ctms.domain.template.entity.AnswerType;
 import com.ctms.domain.template.entity.ReportTemplate;
@@ -11,6 +13,7 @@ import com.ctms.domain.template.entity.TemplateQuestion;
 import com.ctms.domain.template.entity.TemplateQuestionField;
 import com.ctms.domain.template.entity.TemplateSection;
 import com.ctms.domain.template.repository.*;
+import com.ctms.infrastructure.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,6 +51,60 @@ public class TemplateService {
     private final TemplateQuestionFieldRepository fieldRepository;
     private final StudyRepository studyRepository;
     private final ReportAnswerRepository reportAnswerRepository;
+    private final ReportRepository reportRepository;
+    private final StudyMemberRepository memberRepository;
+
+    // ── Edit guards ──────────────────────────────────────────────────────────────
+
+    /** ADMIN 이 아니면 스터디 멤버만 */
+    @Transactional(readOnly = true)
+    public void requireMember(Long studyId, UserPrincipal actor) {
+        boolean admin = actor.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        if (!admin && !memberRepository.existsByStudyIdAndUserId(studyId, actor.getId())) {
+            throw new BusinessException(ErrorCode.TEMPLATE_NOT_STUDY_MEMBER);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public void requireMemberOfTemplate(Long templateId, UserPrincipal actor) {
+        requireMember(getTemplateById(templateId).getStudy().getId(), actor);
+    }
+
+    /** 내용 수정용. 리포트는 생성 시점 버전에 고정되므로 리포트가 하나라도 쓰는 버전은 잠금 */
+    @Transactional(readOnly = true)
+    public void requireEditable(Long templateId, UserPrincipal actor) {
+        requireMemberOfTemplate(templateId, actor);
+        if (reportRepository.countByTemplateId(templateId) > 0) {
+            throw new BusinessException(ErrorCode.TEMPLATE_LOCKED);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public void requireEditableSection(Long sectionId, UserPrincipal actor) {
+        requireEditable(getSectionById(sectionId).getTemplate().getId(), actor);
+    }
+
+    @Transactional(readOnly = true)
+    public void requireEditableQuestion(Long questionId, UserPrincipal actor) {
+        requireEditable(getQuestionById(questionId).getTemplate().getId(), actor);
+    }
+
+    @Transactional(readOnly = true)
+    public String projectCd(Long studyId) {
+        return studyRepository.findById(studyId).map(Study::getProjectCd).orElse(null);
+    }
+
+    @Transactional(readOnly = true)
+    public long reportCount(Long templateId) {
+        return reportRepository.countByTemplateId(templateId);
+    }
+
+    /** templateId → 사용 리포트 수 */
+    @Transactional(readOnly = true)
+    public Map<Long, Long> reportCountsByStudy(Long studyId) {
+        return reportRepository.countByTemplateInStudy(studyId).stream()
+                .collect(Collectors.toMap(r -> (Long) r[0], r -> ((Number) r[1]).longValue()));
+    }
 
     // ── Templates ────────────────────────────────────────────────────────────────
 

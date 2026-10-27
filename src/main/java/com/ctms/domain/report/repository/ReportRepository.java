@@ -47,4 +47,10 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
     boolean existsBySiteId(Long siteId);
 
     boolean existsByStudyIdAndSiteId(Long studyId, Long siteId);
+
+    long countByTemplateId(Long templateId);
+
+    /** [templateId, count] — 버전별 사용 리포트 수 */
+    @Query("SELECT r.template.id, COUNT(r) FROM Report r WHERE r.study.id = :studyId GROUP BY r.template.id")
+    List<Object[]> countByTemplateInStudy(@Param("studyId") Long studyId);
 }

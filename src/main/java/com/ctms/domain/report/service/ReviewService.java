@@ -34,7 +34,6 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -69,9 +68,6 @@ public class ReviewService {
     /** 문서 표기 — API 는 ISO 지만 사람이 읽는 문서는 MM/DD/YYYY */
     private static final DateTimeFormatter US_DATE = DateTimeFormatter.ofPattern("MM/dd/yyyy");
     private static final DateTimeFormatter APPROVED_AT = DateTimeFormatter.ofPattern("MM/dd/yyyy HH:mm");
-    /** 22Sep2025 — 로케일에 따라 '9월' 이 되지 않도록 ENGLISH 고정 */
-    private static final DateTimeFormatter TEMPLATE_DATE =
-            DateTimeFormatter.ofPattern("ddMMMyyyy", Locale.ENGLISH);
 
     /** 리뷰 착수 (SUBMITTED → IN_REVIEW). 이 시점부터 CRA는 제출을 취소할 수 없다 */
     @Transactional
@@ -293,18 +289,10 @@ public class ReviewService {
                 esc(orNa(usDate(report.getVisitDate()))));
     }
 
-    /**
-     * 문서 좌측 하단의 템플릿 식별 정보 — "{프로젝트코드}_{타입} Report Template {생성일}".
-     * 어느 템플릿 버전으로 쓴 보고서인지 종이에서 확인할 수 있어야 함.
-     */
+    /** 문서 좌측 하단의 템플릿 이름 — 어느 템플릿 버전으로 쓴 보고서인지 종이에서 확인할 수 있어야 함 */
     private String templateStamp(Report report) {
         return reportTemplate(report)
-                .map(t -> {
-                    String projectCd = report.getStudy().getProjectCd();
-                    String prefix = projectCd != null && !projectCd.isBlank() ? projectCd + "_ " : "";
-                    return prefix + report.getReportType() + " Report Template "
-                            + t.getCreateDttm().format(TEMPLATE_DATE);
-                })
+                .map(t -> t.displayName(report.getStudy().getProjectCd()))
                 .orElse("");
     }
 
