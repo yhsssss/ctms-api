@@ -1263,7 +1263,7 @@ report(
 )
 
 report(
-    study=2, site=4, type='SIV', template='B_SIV', visit_type='ON_SITE', visit_date='2026-05-19',
+    study=2, site=4, type='SIV', template='B_SIV', visit_type='ON_SITE', visit_date='2026-05-19', co_monitor=DANIEL,
     attendees=attendees(4, ['Catherine Doyle', 'Ryan Fitzgerald', 'Tomasz Nowak'], ['Kevin Moon', 'Daniel Cho']),
     answers={
         'siv_irb': ('Y', '2026-03-24', 'Protocol v1.0 and the ICF were approved by the central IRB on 24 Mar 2026.'),
@@ -1324,7 +1324,7 @@ report(
         'psv_recommend': ('Y', 'An academic site with strong referral networks and pharmacy infrastructure. '
                                'Recommended.', 'Agree.'),
     },
-    actions=[AI('b7_psvq', '2026-07-08', 'Provide answers to the protocol questions raised at the PSV.', None, 'KCRN PM')],
+    actions=[AI('b7_psvq', '2026-07-08', 'Provide answers to the protocol questions raised at the PSV.', None, 'KCRN')],
     events=approved_flow(EMILY, OLIVIA, '2026-07-09T09:00:00', '2026-07-14T16:10:00',
                          '2026-07-16T09:30:00', '2026-07-17T10:20:00'),
 )
@@ -1435,9 +1435,9 @@ report(
         AI('b7_psvq', interim='Jul 21: Answers provided to the site.', status='RESOLVED', resolved='2026-07-21'),
         AI('b7_regdocs', '2026-09-15', 'Provide all essential regulatory documents.', None, 'Site'),
         AI('b7_lightbox', '2026-09-15', 'Confirm receipt of the ETDRS light box shipped from Cedar Valley.', None, 'Site'),
-        AI('b7_pouch', '2026-09-15', 'Confirm the IP transport pouch.', None, 'KCRN PM'),
+        AI('b7_pouch', '2026-09-15', 'Confirm the IP transport pouch.', None, 'KCRN'),
         AI('b7_edc', '2026-09-15', 'Complete the EDC training log for EDC access.', None, 'Site'),
-        AI('b7_bcva_ws', '2026-09-15', 'Provide the finalized BCVA refraction worksheet.', None, 'Monitor'),
+        AI('b7_bcva_ws', '2026-09-15', 'Provide the finalized BCVA refraction worksheet.', None, 'KCRN'),
         AI('b7_ip_receipt', '2026-09-15', 'Provide receipt confirmation for the initial IP shipment.', None,
            'Site Pharmacy'),
     ],
