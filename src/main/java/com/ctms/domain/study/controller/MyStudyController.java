@@ -25,8 +25,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Study Workspace 의 진입점. CRA 쪽 /api/my-sites 와 대칭.
- * PM 은 자기가 멤버인 스터디만, ADMIN 은 전체를 봄.
+ * My Studies 화면의 스터디 줄 — 그 아래 사이트 줄은 /api/my-sites.
+ * PM·CRA 는 자기가 멤버인 스터디만, ADMIN 은 전체를 봄.
  */
 @RestController
 @RequestMapping("/api/my-studies")

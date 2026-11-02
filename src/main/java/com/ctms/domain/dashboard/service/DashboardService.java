@@ -90,7 +90,7 @@ public class DashboardService {
         queues.add(new Queue("revision", "Revision requested", count(byStatus, "REVISION_REQUESTED"),
                 "urgent", "/reports?status=REVISION_REQUESTED"));
         queues.add(new Queue("openActions", "Open action items",
-                siteActionItemRepository.countOpenForCra(actorId), "warn", "/my-sites"));
+                siteActionItemRepository.countOpenForCra(actorId), "warn", "/my-studies"));
         queues.add(new Queue("draft", "Drafts in progress", count(byStatus, "DRAFT"),
                 "normal", "/reports?status=DRAFT"));
         queues.add(new Queue("waiting", "Waiting for review",
