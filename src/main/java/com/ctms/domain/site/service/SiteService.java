@@ -22,10 +22,15 @@ public class SiteService {
 
     /** new Site 항상 'CANDIDATE'로 등록됨. 사이트 번호는 스터디에 배정할 때 study_site 에 부여 */
     @Transactional
-    public Site createSite(String siteName, String siteAddress) {
+    public Site createSite(String siteName, String siteAddress,
+                           String piName, String crcName, String crcPhone, String crcEmail) {
         return siteRepository.save(Site.builder()
                 .siteName(siteName)
                 .siteAddress(siteAddress)
+                .piName(piName)
+                .crcName(crcName)
+                .crcPhone(crcPhone)
+                .crcEmail(crcEmail)
                 .build());
     }
 
@@ -37,10 +42,13 @@ public class SiteService {
         return site;
     }
 
+    /** 기본 담당자를 바꿔도 이미 배정된 스터디의 값은 그대로 둠 */
     @Transactional
-    public Site updateSite(Long siteId, String siteName, String siteAddress) {
+    public Site updateSite(Long siteId, String siteName, String siteAddress,
+                           String piName, String crcName, String crcPhone, String crcEmail) {
         Site site = getById(siteId);
         site.update(siteName, siteAddress);
+        site.updateContacts(piName, crcName, crcPhone, crcEmail);
         return site;
     }
 

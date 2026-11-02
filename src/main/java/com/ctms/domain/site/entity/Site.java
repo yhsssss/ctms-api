@@ -29,6 +29,19 @@ public class Site extends BaseEntity {
     @Column(name = "site_address", length = 500)
     private String siteAddress;
 
+    /** 기본 담당자 — 스터디에 배정할 때 study_site 로 복사되고, 그 뒤로는 스터디별로 따로 고침 */
+    @Column(name = "pi_name", length = 100)
+    private String piName;
+
+    @Column(name = "crc_name", length = 100)
+    private String crcName;
+
+    @Column(name = "crc_phone", length = 50)
+    private String crcPhone;
+
+    @Column(name = "crc_email", length = 200)
+    private String crcEmail;
+
     @Builder.Default
     @Column(nullable = false, length = 20)
     private String stage = STAGE_CANDIDATE;
@@ -40,6 +53,13 @@ public class Site extends BaseEntity {
     public void update(String siteName, String siteAddress) {
         this.siteName    = siteName;
         this.siteAddress = siteAddress;
+    }
+
+    public void updateContacts(String piName, String crcName, String crcPhone, String crcEmail) {
+        this.piName   = piName;
+        this.crcName  = crcName;
+        this.crcPhone = crcPhone;
+        this.crcEmail = crcEmail;
     }
 
     /** Stage : Candidate → Official | 되돌리기는 불가함. 사이트 번호는 스터디 배정 시 study_site 에 붙음 */

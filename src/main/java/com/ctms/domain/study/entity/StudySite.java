@@ -51,12 +51,17 @@ public class StudySite extends BaseEntity {
     @Column(name = "crc_email", length = 200)
     private String crcEmail;
 
+    /** 담당자는 사이트의 기본값으로 시작 — 이후 스터디별로 고쳐도 사이트 쪽은 바뀌지 않음 */
     public static StudySite of(Study study, Site site, String siteNo, User assignedCra) {
         StudySite ss = new StudySite();
         ss.study       = study;
         ss.site        = site;
         ss.siteNo      = siteNo;
         ss.assignedCra = assignedCra;
+        ss.piName      = site.getPiName();
+        ss.crcName     = site.getCrcName();
+        ss.crcPhone    = site.getCrcPhone();
+        ss.crcEmail    = site.getCrcEmail();
         return ss;
     }
 

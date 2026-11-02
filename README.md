@@ -211,13 +211,21 @@ POST /api/studies
 
 A site is created **without** a study and **without** a site code — it starts as a `CANDIDATE`.
 
+PI / CRC are optional **defaults**. They are copied into `study_site` when the site is assigned to a study,
+and from then on each study keeps its own copy (`PUT /api/studies/{studyId}/sites/{siteId}/contacts`).
+Changing the defaults later does not touch studies the site is already assigned to.
+
 ```
 POST /api/sites
 ```
 ```json
 {
   "siteName": "Johns Hopkins Medical Center",
-  "siteAddress": "1800 Orleans St, Baltimore, MD 21287"
+  "siteAddress": "1800 Orleans St, Baltimore, MD 21287",
+  "piName": "Dr. Robert Hayes",
+  "crcName": "Jane Doe",
+  "crcPhone": "410-555-0100",
+  "crcEmail": "jane.doe@example.com"
 }
 ```
 
@@ -231,7 +239,7 @@ PATCH /api/sites/{siteId}/promote
 ```
 GET    /api/sites
 GET    /api/sites/{siteId}
-PUT    /api/sites/{siteId}            # siteName / siteAddress
+PUT    /api/sites/{siteId}            # siteName / siteAddress / default PI·CRC (omitted fields are cleared)
 PATCH  /api/sites/{siteId}/status     { "status": "active" | "inactive" }
 DELETE /api/sites/{siteId}            # blocked if assigned to a study or it has reports
 ```
