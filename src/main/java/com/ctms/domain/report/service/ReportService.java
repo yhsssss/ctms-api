@@ -277,7 +277,7 @@ public class ReportService {
     /** 현재 상태와 비교할 기준이 되는 가장 최근 제출본 */
     @Transactional(readOnly = true)
     public Optional<ReportSnapshot> getLatestSnapshot(Long reportId, Long actorId) {
-        requireReadAccess(getById(reportId), actorId);
+        requireReviewAccess(reportId, actorId);
         return snapshotRepository.findFirstByReportIdOrderBySeqDesc(reportId);
     }
 
@@ -307,6 +307,13 @@ public class ReportService {
         String path = storageService.store(file, "reports/" + reportId);
         return attachmentRepository.save(
                 ReportAttachment.of(report, file.getOriginalFilename(), path, file.getContentType(), uploader));
+    }
+
+    /** 승인된 리포트 — 역할·담당과 관계없이 모두 열람 가능 */
+    @Transactional(readOnly = true)
+    public List<ReportSummaryDto> searchFinal(Long studyId, Long siteId, String reportType) {
+        return reportMapper.findReportsByCondition(studyId, siteId, reportType,
+                ReportStatus.APPROVED.name(), null, null, null, false);
     }
 
     @Transactional(readOnly = true)
@@ -342,23 +349,38 @@ public class ReportService {
         return new ReportScope(null, null, false);
     }
 
-    /** 리포트에 딸린 하위 자원(이력 등)을 읽기 전 호출 */
+    /** 본문·PDF 열람 전 호출 */
     @Transactional(readOnly = true)
     public void requireReadAccess(Long reportId, Long actorId) {
         requireReadAccess(getById(reportId), actorId);
     }
 
-    /** 단건 열람 가드 — 목록만 좁히면 URL 직접 입력으로 우회되므로 상세에도 건다 */
+    /**
+     * 단건 열람 가드 — 목록만 좁히면 URL 직접 입력으로 우회되므로 상세에도 건다.
+     * 승인된 리포트의 본문은 범위 밖이어도 열람 가능
+     */
     private void requireReadAccess(Report report, Long actorId) {
+        if (report.getStatus() != ReportStatus.APPROVED && !inScope(report, actorId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+    }
+
+    /** 리뷰 기록(코멘트·이력·제출본) — 승인 후에도 원래 열람 범위 안에서만 */
+    @Transactional(readOnly = true)
+    public void requireReviewAccess(Long reportId, Long actorId) {
+        if (!inScope(getById(reportId), actorId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+    }
+
+    private boolean inScope(Report report, Long actorId) {
         ReportScope scope = scopeFor(actorId);
         boolean outOfStudy = scope.studyIds() != null
                 && !scope.studyIds().contains(report.getStudy().getId());
         boolean notMine = scope.craId() != null
                 && !scope.craId().equals(report.getCra().getId());
         boolean hiddenDraft = scope.excludeDraft() && report.getStatus() == ReportStatus.DRAFT;
-        if (outOfStudy || notMine || hiddenDraft) {
-            throw new BusinessException(ErrorCode.FORBIDDEN);
-        }
+        return !(outOfStudy || notMine || hiddenDraft);
     }
 
     @Transactional(readOnly = true)
@@ -376,6 +398,7 @@ public class ReportService {
         Report report = reportRepository.findByIdWithRelations(reportId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.REPORT_NOT_FOUND));
         requireReadAccess(report, actorId);
+        boolean reviewAccess = inScope(report, actorId);
         List<ReportAnswer> answers = answerRepository.findByReportId(reportId);
         List<ReportAttendee> attendees = attendeeRepository.findByReportId(reportId);
         List<ReportActionItem> actionItems = actionItemRepository.findByReportIdOrderByOrderIndex(reportId);
@@ -383,7 +406,7 @@ public class ReportService {
         return new ReportDetailData(report,
                 studySite.map(StudySite::getPiName).orElse(null),
                 studySite.map(StudySite::getSiteNo).orElse(null),
-                answers, attendees, actionItems);
+                answers, attendees, actionItems, reviewAccess);
     }
 
     /** PI 이름과 사이트 번호는 스터디별이라 study_site 에 있음. 사이트 assign이 해제된 경우 empty */
@@ -393,7 +416,9 @@ public class ReportService {
     }
 
     public record ReportDetailData(Report report, String piName, String siteNo, List<ReportAnswer> answers,
-                                   List<ReportAttendee> attendees, List<ReportActionItem> actionItems) {}
+                                   List<ReportAttendee> attendees, List<ReportActionItem> actionItems,
+                                   /** false 면 승인본만 열람하는 사람 — 코멘트·이력은 숨김 */
+                                   boolean reviewAccess) {}
 
     @Transactional(readOnly = true)
     public List<ReportAnswer> getAnswers(Long reportId) {

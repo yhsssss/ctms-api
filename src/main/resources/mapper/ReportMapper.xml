@@ -22,7 +22,8 @@
             r.status,
             u.name        AS craName,
             r.create_dttm AS createDttm,
-            r.update_dttm AS updateDttm
+            r.update_dttm AS updateDttm,
+            r.approved_at AS approvedAt
         FROM report r
         JOIN study s  ON s.id = r.study_id
         JOIN site si  ON si.id = r.site_id

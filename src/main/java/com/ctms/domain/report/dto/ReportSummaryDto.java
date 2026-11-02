@@ -29,4 +29,5 @@ public class ReportSummaryDto {
     private String craName;
     private LocalDateTime createDttm;
     private LocalDateTime updateDttm;
+    private LocalDateTime approvedAt;
 }

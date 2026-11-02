@@ -47,6 +47,16 @@ public class ReportController {
                 reportService.search(studyId, siteId, reportType, status, craId, principal.getId()));
     }
 
+    /** Final Reports — 승인된 리포트는 담당이 아니어도 모두 열람 */
+    @GetMapping("/final")
+    @PreAuthorize("hasAnyRole('PM', 'CRA', 'ADMIN')")
+    public ApiResponse<List<ReportSummaryDto>> searchFinal(
+            @RequestParam(required = false) Long studyId,
+            @RequestParam(required = false) Long siteId,
+            @RequestParam(required = false) String reportType) {
+        return ApiResponse.ok(reportService.searchFinal(studyId, siteId, reportType));
+    }
+
     /** Create New Report */
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'CRA')")
@@ -63,7 +73,8 @@ public class ReportController {
                                                        @AuthenticationPrincipal UserPrincipal principal) {
         ReportService.ReportDetailData data = reportService.getDetailData(reportId, principal.getId());
         return ApiResponse.ok(ReportDetailResponse.from(
-                data.report(), data.piName(), data.siteNo(), data.answers(), data.attendees(), data.actionItems()));
+                data.report(), data.piName(), data.siteNo(), data.answers(), data.attendees(), data.actionItems(),
+                data.reviewAccess()));
     }
 
     @PutMapping("/{reportId}/draft")
@@ -138,7 +149,7 @@ public class ReportController {
     @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
     public ApiResponse<List<HistoryResponse>> getHistory(@PathVariable Long reportId,
                                                          @AuthenticationPrincipal UserPrincipal principal) {
-        reportService.requireReadAccess(reportId, principal.getId());
+        reportService.requireReviewAccess(reportId, principal.getId());
         return ApiResponse.ok(historyService.getHistory(reportId).stream()
                 .map(HistoryResponse::from).toList());
     }
@@ -305,7 +316,9 @@ public class ReportController {
             String monitorName, Long coMonitorId, String coMonitorName,
             String additionalComments,
             List<AnswerDto> answers, List<AttendeeDto> attendees,
-            List<ActionItemDto> actionItems) {
+            List<ActionItemDto> actionItems,
+            /** false 면 승인본만 열람 — 코멘트·이력·제출본 비교를 화면에서 숨김 */
+            boolean reviewAccess) {
 
         /** questionId는 프론트에서 질문 단위로 묶기 위한 것 — 저장 키는 fieldId임 */
         public record AnswerDto(Long questionId, Long fieldId, String fieldLabel, String value) {}
@@ -316,7 +329,7 @@ public class ReportController {
 
         static ReportDetailResponse from(Report r, String piName, String siteNo, List<ReportAnswer> answers,
                                          List<ReportAttendee> attendees,
-                                         List<ReportActionItem> actionItems) {
+                                         List<ReportActionItem> actionItems, boolean reviewAccess) {
             return new ReportDetailResponse(
                     // Core
                     r.getId(),
@@ -357,7 +370,8 @@ public class ReportController {
                             i.getIdentifiedDate() != null ? i.getIdentifiedDate().toString() : null,
                             i.getDescription(), i.getInterimDescription(), i.getAssignedTo(),
                             i.getStatus(),
-                            i.getResolvedDate() != null ? i.getResolvedDate().toString() : null)).toList()
+                            i.getResolvedDate() != null ? i.getResolvedDate().toString() : null)).toList(),
+                    reviewAccess
             );
         }
     }

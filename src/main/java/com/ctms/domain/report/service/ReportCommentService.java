@@ -28,7 +28,7 @@ public class ReportCommentService {
 
     @Transactional(readOnly = true)
     public List<ReportComment> list(Long reportId, Long actorId) {
-        reportService.requireReadAccess(reportId, actorId);
+        reportService.requireReviewAccess(reportId, actorId);
         return commentRepository.findByReportId(reportId);
     }
 
@@ -37,7 +37,7 @@ public class ReportCommentService {
         if (content == null || content.isBlank()) {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
-        reportService.requireReadAccess(reportId, actorId);
+        reportService.requireReviewAccess(reportId, actorId);
         Report report = reportRepository.findById(reportId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.REPORT_NOT_FOUND));
         requireNotApproved(report);
@@ -51,7 +51,7 @@ public class ReportCommentService {
     public void delete(Long commentId, Long actorId) {
         ReportComment comment = commentRepository.findById(commentId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.COMMENT_NOT_FOUND));
-        reportService.requireReadAccess(comment.getReport().getId(), actorId);
+        reportService.requireReviewAccess(comment.getReport().getId(), actorId);
         requireNotApproved(comment.getReport());
 
         User actor = userRepository.findById(actorId)
