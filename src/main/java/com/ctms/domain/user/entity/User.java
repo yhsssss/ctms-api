@@ -53,7 +53,9 @@ public class User extends BaseEntity {
         this.role = role;   // null = 역할 미지정
     }
 
-    public void syncFromPortal(String name, String portalRole, String jobTitle) {
+    /** portal 로그인 성공 시마다 호출 — 로컬 계정이면 이때 portal 계정에 연결된다 */
+    public void linkPortal(Long portalUserId, String name, String portalRole, String jobTitle) {
+        this.portalUserId = portalUserId;
         this.name = name;
         this.portalRole = portalRole;
         this.jobTitle = jobTitle;

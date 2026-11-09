@@ -33,8 +33,13 @@ jwt:
   expiration-ms: ${JWT_EXPIRATION_MS:86400000}
 
 portal:
-  # 외부 portal 연동 스위치. 구현체가 준비되면 true 로 바꾼다
+  # 외부 portal 연동 스위치. true 면 로그인 때마다 portal DB 의 user 테이블로 먼저 검증
   enabled: ${PORTAL_ENABLED:false}
+  # portal DB(epassc5_kcrn_portal) — 읽기 전용 계정 권장. enabled=false 면 쓰이지 않음
+  datasource:
+    url: ${PORTAL_DB_URL:}
+    username: ${PORTAL_DB_USERNAME:}
+    password: ${PORTAL_DB_PASSWORD:}
 
 storage:
   local:

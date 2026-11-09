@@ -15,6 +15,7 @@ public enum ErrorCode {
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "User not found"),
     EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "Email is already in use"),
     USER_INACTIVE(HttpStatus.FORBIDDEN, "Account is inactive"),
+    PORTAL_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Login is temporarily unavailable. Please try again later."),
 
     // Study
     STUDY_NOT_FOUND(HttpStatus.NOT_FOUND, "Study not found"),

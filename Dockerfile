@@ -4,7 +4,8 @@ COPY gradlew gradlew
 COPY gradle gradle
 COPY build.gradle settings.gradle ./
 COPY src src
-RUN chmod +x gradlew && ./gradlew build -x test --no-daemon
+# bootJar 만 — build 는 -plain.jar 까지 만들어 아래 COPY *.jar 가 두 파일을 만나 실패함
+RUN chmod +x gradlew && ./gradlew bootJar --no-daemon
 
 # Playwright Java image includes Chromium
 FROM mcr.microsoft.com/playwright/java:v1.44.0-jammy
