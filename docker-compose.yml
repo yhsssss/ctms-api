@@ -1,14 +1,19 @@
+# 로컬 개발용 — DB(MySQL) + API. 값은 .env (cp .env.example .env)
+#   docker compose up -d --build
+# 서버 배포용 실행 설정은 이 레포에 두지 않는다 (서버 쪽에서 관리)
 services:
   db:
     image: mysql:8.4
-    container_name: ctms-db
+    container_name: ${DB_CONTAINER_NAME:-ctms-db}
+    restart: ${RESTART_POLICY:-no}
     environment:
-      MYSQL_ROOT_PASSWORD: root
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
       MYSQL_DATABASE: ${DB_NAME}
       MYSQL_USER: ${DB_USERNAME}
       MYSQL_PASSWORD: ${DB_PASSWORD}
     ports:
-      - "3306:3306"
+      # 바인딩 주소까지 줄 수 있음 — 예) DB_PUBLISH=127.0.0.1:3306
+      - "${DB_PUBLISH:-3306}:3306"
     volumes:
       - ctms-db-data:/var/lib/mysql
     healthcheck:
@@ -18,27 +23,37 @@ services:
       retries: 5
 
   app:
-    build: .
-    container_name: ctms-app
+    build:
+      context: .
+      args:
+        GRADLE_DISTRIBUTION_URL: ${GRADLE_DISTRIBUTION_URL:-}
+    container_name: ${APP_CONTAINER_NAME:-ctms-app}
+    restart: ${RESTART_POLICY:-no}
     depends_on:
       db:
         condition: service_healthy
     environment:
       DB_HOST: db
-      DB_PORT: ${DB_PORT:-3306}
+      DB_PORT: 3306
       DB_NAME: ${DB_NAME}
       DB_USERNAME: ${DB_USERNAME}
       DB_PASSWORD: ${DB_PASSWORD}
+      # 서버와 같은 기준. TZ = JVM 시각(저장되는 일시), DB_TIMEZONE = JDBC serverTimezone
+      TZ: ${TZ:-America/New_York}
+      DB_TIMEZONE: ${DB_TIMEZONE:-America/New_York}
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-86400000}
       STORAGE_LOCAL_BASE_PATH: /app/uploads
       PDF_LOGO_PATH: ${PDF_LOGO_PATH:-/app/branding/logo.png}
+      LOG_LEVEL: ${LOG_LEVEL:-DEBUG}
+      SQL_LOG_LEVEL: ${SQL_LOG_LEVEL:-DEBUG}
       PORTAL_ENABLED: ${PORTAL_ENABLED:-false}
       PORTAL_DB_URL: ${PORTAL_DB_URL:-}
       PORTAL_DB_USERNAME: ${PORTAL_DB_USERNAME:-}
       PORTAL_DB_PASSWORD: ${PORTAL_DB_PASSWORD:-}
     ports:
-      - "8080:8080"
+      # 바인딩 주소까지 줄 수 있음 — 예) API_PUBLISH=127.0.0.1:21000
+      - "${API_PUBLISH:-8080}:8080"
     volumes:
       - ctms-uploads:/app/uploads
       - ./branding:/app/branding:ro
