@@ -19,13 +19,16 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * portal DB(epassc5_kcrn_portal)의 user / user_login_fail 테이블을 직접 읽고 쓴다.
  * 판정 규칙은 portal 의 loginProcess.php 와 같다:
  * <ol>
  *   <li>같은 IP 의 최근 10분 실패가 10건을 넘으면 차단</li>
- *   <li>id 로 찾고, 없거나 revoked 면 실패</li>
+ *   <li>계정 찾기 — CTMS 로그인 화면은 이메일을 받으므로 portal 과 달리 <b>email 로 먼저</b> 찾는다
+ *       (2026-11-24, portal 로그인 아이디가 이메일이 아닌 직원이 있음). {@link #findLoginRow} 참고.
+ *       없거나 revoked 면 실패</li>
  *   <li>locked 면 비밀번호를 보지 않고 거부</li>
  *   <li>MD5 비교. 틀리면 fail_count + 1, 5회째에 locked=Y</li>
  *   <li>맞으면 fail_count = 0</li>
@@ -50,6 +53,12 @@ public class JdbcPortalUserProvider implements PortalUserProvider {
             SELECT idx, id, password, first_name, last_name, email, role, job_title, locked, revoked, fail_count
             FROM user
             WHERE id = ?
+            """;
+    /** portal 의 email 칸은 중복·앞뒤 공백·대소문자 섞임이 있을 수 있어 정리해서 비교한다 (UNIQUE 아님) */
+    private static final String FIND_BY_EMAIL = """
+            SELECT idx, id, password, first_name, last_name, email, role, job_title, locked, revoked, fail_count
+            FROM user
+            WHERE LOWER(TRIM(email)) = LOWER(?)
             """;
     private static final String FIND_BY_IDX = """
             SELECT idx, id, password, first_name, last_name, email, role, job_title, locked, revoked, fail_count
@@ -117,10 +126,10 @@ public class JdbcPortalUserProvider implements PortalUserProvider {
     @Override
     public LoginResult authenticate(String loginId, String rawPassword) {
         try {
-            List<PortalRow> rows = jdbc.query(FIND_BY_ID, PortalRow.MAPPER, loginId);
-            if (rows.isEmpty()) return LoginResult.of(LoginStatus.NOT_FOUND);
+            Optional<PortalRow> found = findLoginRow(loginId);
+            if (found.isEmpty()) return LoginResult.of(LoginStatus.NOT_FOUND);
 
-            PortalRow row = rows.get(0);
+            PortalRow row = found.get();
             if ("Y".equals(row.revoked())) {
                 log.info("Portal login refused (revoked): {}", loginId);
                 return LoginResult.of(LoginStatus.REVOKED);
@@ -153,6 +162,33 @@ public class JdbcPortalUserProvider implements PortalUserProvider {
             log.error("Portal DB login check failed", e);
             throw new PortalUnavailableException(e);
         }
+    }
+
+    /**
+     * 로그인 화면 입력값(이메일)으로 portal 계정 하나를 정한다.
+     * <ol>
+     *   <li>email 이 같은 계정 중 탈퇴하지 않은 계정이 딱 하나면 그 계정 (잠긴 계정 포함 — 잠김으로 거부된다)</li>
+     *   <li>아니면 로그인 아이디(id)가 입력값과 같은 계정 — id 는 portal 에서 하나뿐이다
+     *       (email 칸이 비었거나, 같은 email 의 활성 계정이 둘 이상인 경우)</li>
+     *   <li>아니면 email 이 같은 탈퇴 계정 — 탈퇴로 거부된다</li>
+     *   <li>그래도 없으면 없음</li>
+     * </ol>
+     * 같은 email 의 활성 계정이 둘 이상이면 어느 계정인지 알 수 없으므로 email 로는 고르지 않는다.
+     */
+    private Optional<PortalRow> findLoginRow(String loginId) {
+        String input = phpTrim(loginId);
+        List<PortalRow> byEmail = input.isEmpty() ? List.of() : jdbc.query(FIND_BY_EMAIL, PortalRow.MAPPER, input);
+        List<PortalRow> active = byEmail.stream().filter(r -> !"Y".equals(r.revoked())).toList();
+        if (active.size() == 1) return Optional.of(active.get(0));
+        if (active.size() > 1) {
+            log.warn("Portal login: {} active portal accounts share this email, falling back to login id: {}",
+                    active.size(), input);
+        }
+
+        List<PortalRow> byId = jdbc.query(FIND_BY_ID, PortalRow.MAPPER, input);   // portal 도 아이디를 trim 해서 찾는다
+        if (!byId.isEmpty()) return Optional.of(byId.get(0));
+        if (active.isEmpty() && !byEmail.isEmpty()) return Optional.of(byEmail.get(0));
+        return Optional.empty();
     }
 
     @Override

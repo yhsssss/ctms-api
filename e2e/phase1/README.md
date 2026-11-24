@@ -3,7 +3,7 @@
 가짜 portal DB(MariaDB)와 CTMS DB(MySQL)를 띄우고, CTMS 를 그 둘에 붙여 로그인 시나리오를 돌린다.
 CTMS 는 운영처럼 portal DB 에 **SELECT 만 있는 계정**(`ctms_ro`)으로 붙는다. 시험 마지막에 portal 표 CHECKSUM 이 시험 전과 같은지 본다.
 
-`ctms_api/` 에서 실행한다.
+`ctms_api/` 에서 실행한다. 아래 단계를 한 번에 하려면 `e2e/phase1/run.sh` (띄우기 → 실행 → 시험 → 정리).
 
 ## 띄우기
 

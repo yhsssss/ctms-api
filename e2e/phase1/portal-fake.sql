@@ -32,7 +32,21 @@ INSERT INTO user (idx, id, password, first_name, last_name, email, role, job_tit
  (103, 'prevoked@test.com', MD5('Portal#123'), 'Rae',  'Revoked', 'prevoked@test.com', 'Staff',         'CRA', 'N', 'Y', 0),
  (104, 'pslash@test.com',   MD5('abcd'),       'Sam',  'Slash',   'pslash@test.com',   'Staff',         'CRA', 'N', 'N', 0),
  (105, 'pfail@test.com',    MD5('Portal#123'), 'Fay',  'Fails',   'pfail@test.com',    'Staff',         'CRA', 'N', 'N', 2),
- (106, 'padmin@test.com',   MD5('Portal#123'), 'Ada',  'Admin',   'padmin@test.com',   'Administrator', 'IT',  'N', 'N', 0);
+ (106, 'padmin@test.com',   MD5('Portal#123'), 'Ada',  'Admin',   'padmin@test.com',   'Administrator', 'IT',  'N', 'N', 0),
+ -- 운영처럼 로그인 아이디가 이메일이 아닌 계정 — CTMS 는 이메일로 찾는다
+ (107, 'jdoe',              MD5('Portal#123'), 'Jon',  'Doe',     'JDoe@Test.com ',    'Staff',         'CRA', 'N', 'N', 0),
+ -- 같은 이메일: 탈퇴한 예전 계정 + 지금 계정 → 지금 계정으로
+ (108, 'kold',              MD5('Old#123'),    'Kim',  'Old',     'kim@test.com',      'Staff',         'CRA', 'N', 'Y', 0),
+ (109, 'knew',              MD5('Portal#123'), 'Kim',  'New',     'kim@test.com',      'Staff',         'CRA', 'N', 'N', 0),
+ -- 같은 이메일을 쓰는 활성 계정 둘 → 어느 계정인지 알 수 없으니 거부
+ (110, 'dup1',              MD5('Portal#123'), 'Dee',  'One',     'dup@test.com',      'Staff',         'CRA', 'N', 'N', 0),
+ (111, 'dup2',              MD5('Portal#123'), 'Dee',  'Two',     'dup@test.com',      'Staff',         'CRA', 'N', 'N', 0),
+ -- 이메일 칸이 비어 있고 아이디가 이메일 모양인 계정 → 아이디로 찾는다
+ (112, 'noemail@test.com',  MD5('Portal#123'), 'Neo',  'Blank',   '',                  'Staff',         'CRA', 'N', 'N', 0),
+ -- 이메일로 찾았는데 탈퇴뿐 → 탈퇴
+ (113, 'gone',              MD5('Portal#123'), 'Gus',  'Gone',    'gone@test.com',     'Staff',         'CRA', 'N', 'Y', 0),
+ -- 이메일로 찾았는데 잠김 → 잠김
+ (114, 'jlock',             MD5('Portal#123'), 'Jay',  'Lock',    'jlock@test.com',    'Staff',         'CRA', 'Y', 'N', 5);
 
 -- portal 화면에서 쌓인 실패 11건 (같은 IP, 방금) → 한도 10 초과
 INSERT INTO user_login_fail (id, ip, fail_datetime)

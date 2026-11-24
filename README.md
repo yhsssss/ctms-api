@@ -575,7 +575,10 @@ POST /api/auth/login
 
 The portal is the source of truth for portal accounts: their password, lock and fail count live in the
 portal DB, and CTMS keeps no copy of the password (a random, unusable hash fills `password_hash`). The
-password check mirrors the portal's `loginProcess.php` (MD5 after `trim` + `stripslashes`).
+password check mirrors the portal's `loginProcess.php` (MD5 after `trim` + `stripslashes`). The portal signs in
+by login ID, but CTMS takes an email, so CTMS finds the portal account by `user.email` first (trimmed,
+case-insensitive; the one non-revoked match), then by login ID (`user.id`). If several active portal accounts
+share an email, email alone does not pick one.
 `first_name` + `last_name` are joined into `name`; `portal_user_id`, `portal_role` and `job_title` are synced
 on each login; the CTMS `role` is left for an administrator to fill in.
 

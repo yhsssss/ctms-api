@@ -1,6 +1,7 @@
 """portal 연동 1단계 E2E — portal DB 읽기만 (2026-11-24)
 
-확인하는 것: portal 계정 로그인(SELECT), portal 잠김·탈퇴·IP 차단 존중, 실패 문구에 남은 횟수 없음,
+확인하는 것: portal 계정 로그인(SELECT) — 이메일로 먼저 찾고 없으면 아이디로,
+portal 잠김·탈퇴·IP 차단 존중, 실패 문구에 남은 횟수 없음,
 portal 계정 비밀번호 변경 거부, CTMS 전용 계정은 그대로, 그리고 portal DB 가 한 글자도 바뀌지 않음.
 
 준비·실행은 e2e/phase1/README.md.
@@ -107,6 +108,26 @@ check("D 어디에도 없는 계정 401", r[0] == 401, r)
 # ── E portal 비밀번호 변환 규칙 ───────────────────────────
 check("E 앞뒤 공백은 지우고 비교 200", login("puser@test.com", "  Portal#123 ")[0] == 200)
 check("E 역슬래시는 지우고 비교 200", login("pslash@test.com", "ab\\cd")[0] == 200)
+
+# ── H portal 아이디가 이메일이 아닌 계정 — 이메일로 로그인 ──
+r = login("jdoe@test.com", "Portal#123")
+check("H 아이디 jdoe 계정을 이메일로 로그인 200", r[0] == 200, r)
+row = ctms("SELECT portal_user_id, LOWER(email) FROM user WHERE portal_user_id=107")
+check("H CTMS 계정이 portal idx 107, 이메일 jdoe@test.com 으로 생김", row == "107\tjdoe@test.com", row)
+check("H 이메일 대소문자 달라도 200", login("JDOE@test.com", "Portal#123")[0] == 200)
+r = login("jdoe@test.com", "wrong")
+check("H 이메일로 찾았지만 비밀번호 틀림 401", r[0] == 401, r)
+r = login("kim@test.com", "Portal#123")
+check("H 같은 이메일 탈퇴+활성 → 활성 계정(109)으로 200", r[0] == 200, r)
+check("H 연결된 portal idx 109", ctms("SELECT portal_user_id FROM user WHERE email='kim@test.com'") == "109")
+r = login("dup@test.com", "Portal#123")
+check("H 같은 이메일 활성 계정 둘 → 401", r[0] == 401, r)
+r = login("noemail@test.com", "Portal#123")
+check("H 이메일 칸 빈 계정은 아이디로 찾아 200", r[0] == 200, r)
+r = login("gone@test.com", "Portal#123")
+check("H 이메일로 찾았는데 탈퇴 → 401", r[0] == 401, r)
+r = login("jlock@test.com", "Portal#123")
+check("H 이메일로 찾았는데 잠김 → 423", r[0] == 423, r)
 
 # ── F 비밀번호 변경 ───────────────────────────────────────
 r = call("PUT", "/api/users/me/password", {"currentPassword": "Portal#123", "newPassword": "NewPortal#1"}, token=pu)
