@@ -48,6 +48,14 @@ public class User extends BaseEntity {
     @Column(name = "is_active", nullable = false)
     private boolean isActive = true;
 
+    /**
+     * 토큰 세대. JWT 의 ver 와 같아야 통한다 — 올리면 그때까지 발급된 토큰이 모두 무효가 된다
+     * (로그아웃·비밀번호 변경·비활성화)
+     */
+    @Builder.Default
+    @Column(name = "token_version", nullable = false)
+    private int tokenVersion = 0;
+
     public void updateProfile(String name, Role role) {
         this.name = name;
         this.role = role;   // null = 역할 미지정
@@ -69,6 +77,13 @@ public class User extends BaseEntity {
         this.sigImagePath = path;
     }
 
-    public void deactivate() { this.isActive = false; }
+    /** 이 계정으로 발급된 토큰을 모두 무효로 한다 */
+    public void revokeTokens() { this.tokenVersion++; }
+
+    /** 비활성화하면 쓰던 토큰도 끊는다 — 다시 활성화해도 예전 토큰은 살아나지 않는다 */
+    public void deactivate() {
+        this.isActive = false;
+        revokeTokens();
+    }
     public void activate()   { this.isActive = true; }
 }

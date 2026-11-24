@@ -96,6 +96,9 @@ public class StudyService {
         User user = userRepository.findById(userId)
                 .filter(u -> u.getRole() == Role.PM || u.getRole() == Role.CRA)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        if (!user.isActive()) {
+            throw new BusinessException(ErrorCode.ASSIGNEE_INACTIVE);
+        }
         memberRepository.save(StudyMember.of(study, user));
     }
 
@@ -208,6 +211,9 @@ public class StudyService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
         if (cra.getRole() != Role.CRA || !memberRepository.existsByStudyIdAndUserId(studyId, craId)) {
             throw new BusinessException(ErrorCode.CRA_NOT_STUDY_MEMBER);
+        }
+        if (!cra.isActive()) {
+            throw new BusinessException(ErrorCode.ASSIGNEE_INACTIVE);
         }
         return cra;
     }

@@ -14,15 +14,29 @@ import org.springframework.util.StringUtils;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Optional;
 
 /**
- * portal DB(epassc5_kcrn_portal)의 user 테이블을 직접 읽어 검증한다.
- * 판정 규칙은 portal 의 loginProcess.php 와 같다 — id 로 찾고, revoked/locked 면 거부, MD5 비교.
+ * portal DB(epassc5_kcrn_portal)의 user / user_login_fail 테이블을 직접 읽고 쓴다.
+ * 판정 규칙은 portal 의 loginProcess.php 와 같다:
+ * <ol>
+ *   <li>같은 IP 의 최근 10분 실패가 10건을 넘으면 차단</li>
+ *   <li>id 로 찾고, 없거나 revoked 면 실패</li>
+ *   <li>locked 면 비밀번호를 보지 않고 거부</li>
+ *   <li>MD5 비교. 틀리면 fail_count + 1, 5회째에 locked=Y</li>
+ *   <li>맞으면 fail_count = 0</li>
+ * </ol>
  *
- * 읽기 전용이다. portal 의 실패 횟수(fail_count)·잠금은 건드리지 않는다.
+ * 쓰는 컬럼: user.password / fail_count / locked / locked_dt, user_login_fail(id, ip, fail_datetime).
+ * portal DB 계정에 이 컬럼들의 UPDATE·INSERT 권한이 있어야 한다.
+ *
+ * [portal 쓰기 보류 2026-11-24] 연동 1단계는 portal DB 를 읽기만 한다 (portal DB 계정도 SELECT 만).
+ * 실패 횟수·잠금·실패 기록·비밀번호 변경 쓰기는 주석 처리해 두었다 — 다시 켤 때 이 표시로 찾는다.
+ * 읽기는 그대로: 사용자 조회, 잠김·탈퇴 확인, 같은 IP 의 최근 실패 건수(portal 화면에서 쌓인 것).
  *
  * DataSource 를 빈으로 등록하지 않는 이유: 두 번째 DataSource 빈이 생기면
  * Spring Boot 가 CTMS 본 DataSource 자동 구성을 건너뛴다
@@ -33,10 +47,34 @@ import java.util.Optional;
 public class JdbcPortalUserProvider implements PortalUserProvider {
 
     private static final String FIND_BY_ID = """
-            SELECT idx, id, password, first_name, last_name, email, role, job_title, locked, revoked
+            SELECT idx, id, password, first_name, last_name, email, role, job_title, locked, revoked, fail_count
             FROM user
             WHERE id = ?
             """;
+    private static final String FIND_BY_IDX = """
+            SELECT idx, id, password, first_name, last_name, email, role, job_title, locked, revoked, fail_count
+            FROM user
+            WHERE idx = ?
+            """;
+    private static final String COUNT_IP_FAILS = """
+            SELECT COUNT(*) FROM user_login_fail
+            WHERE ip = ? AND fail_datetime >= (NOW() - INTERVAL %d MINUTE)
+            """.formatted(LOGIN_FAIL_IP_WINDOW_MINUTES);
+    private static final String INSERT_FAIL =
+            "INSERT INTO user_login_fail (id, ip, fail_datetime) VALUES (?, ?, ?)";
+    private static final String INCREASE_FAIL_COUNT =
+            "UPDATE user SET fail_count = ? WHERE idx = ?";
+    private static final String LOCK =
+            "UPDATE user SET fail_count = ?, locked = 'Y', locked_dt = ? WHERE idx = ?";
+    private static final String RESET_FAIL_COUNT =
+            "UPDATE user SET fail_count = 0 WHERE idx = ?";
+    /** 현재 해시를 조건에 넣어, 확인한 뒤 다른 곳에서 바뀌었으면 덮어쓰지 않는다 */
+    private static final String UPDATE_PASSWORD =
+            "UPDATE user SET password = ? WHERE idx = ? AND password = ?";
+
+    /** portal 은 America/New_York 시각을 문자열로 남긴다 (common_data.php 의 $c_est_dt) */
+    private static final ZoneId PORTAL_ZONE = ZoneId.of("America/New_York");
+    private static final DateTimeFormatter PORTAL_DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final HikariDataSource dataSource;
     private final JdbcTemplate jdbc;
@@ -49,7 +87,6 @@ public class JdbcPortalUserProvider implements PortalUserProvider {
         config.setJdbcUrl(url);
         config.setUsername(username);
         config.setPassword(password);
-        config.setReadOnly(true);
         config.setMaximumPoolSize(3);
         config.setMinimumIdle(0);
         config.setConnectionTimeout(5_000);
@@ -66,32 +103,131 @@ public class JdbcPortalUserProvider implements PortalUserProvider {
     }
 
     @Override
-    public Optional<PortalUser> authenticate(String loginId, String rawPassword) {
-        List<PortalRow> rows;
+    public boolean isIpBlocked(String ip) {
+        if (!StringUtils.hasText(ip)) return false;
         try {
-            rows = jdbc.query(FIND_BY_ID, (rs, i) -> new PortalRow(
-                    rs.getLong("idx"), rs.getString("id"), rs.getString("password"),
-                    rs.getString("first_name"), rs.getString("last_name"), rs.getString("email"),
-                    rs.getString("role"), rs.getString("job_title"),
-                    rs.getString("locked"), rs.getString("revoked")), loginId);
+            Integer count = jdbc.queryForObject(COUNT_IP_FAILS, Integer.class, ip);
+            return count != null && count > LOGIN_FAIL_IP_LIMIT;   // portal 도 '초과' 로 판정
         } catch (DataAccessException e) {
-            log.error("Portal DB lookup failed", e);
+            log.error("Portal login-fail lookup failed", e);
             throw new PortalUnavailableException(e);
         }
-        if (rows.isEmpty()) return Optional.empty();
+    }
 
-        PortalRow row = rows.get(0);
-        if ("Y".equals(row.revoked()) || "Y".equals(row.locked())) {
-            log.info("Portal login refused (revoked={}, locked={}): {}", row.revoked(), row.locked(), loginId);
-            return Optional.empty();
+    @Override
+    public LoginResult authenticate(String loginId, String rawPassword) {
+        try {
+            List<PortalRow> rows = jdbc.query(FIND_BY_ID, PortalRow.MAPPER, loginId);
+            if (rows.isEmpty()) return LoginResult.of(LoginStatus.NOT_FOUND);
+
+            PortalRow row = rows.get(0);
+            if ("Y".equals(row.revoked())) {
+                log.info("Portal login refused (revoked): {}", loginId);
+                return LoginResult.of(LoginStatus.REVOKED);
+            }
+            if ("Y".equals(row.locked())) {
+                log.info("Portal login refused (locked): {}", loginId);
+                return LoginResult.of(LoginStatus.LOCKED);
+            }
+
+            if (!row.passwordMatches(rawPassword)) {
+                // [portal 쓰기 보류 2026-11-24] 실패 횟수를 올리지 않으므로 남은 횟수도 알려 주지 않는다
+                // int failCount = row.failCount() + 1;
+                // int remaining = Math.max(LOGIN_FAIL_ID_LIMIT - failCount, 0);
+                // if (remaining == 0) {
+                //     jdbc.update(LOCK, failCount, portalNow(), row.idx());
+                //     log.info("Portal account locked after {} failed logins: {}", failCount, loginId);
+                // } else {
+                //     jdbc.update(INCREASE_FAIL_COUNT, failCount, row.idx());
+                // }
+                // return LoginResult.badPassword(remaining);
+                return LoginResult.of(LoginStatus.BAD_PASSWORD);
+            }
+
+            // [portal 쓰기 보류 2026-11-24]
+            // if (row.failCount() != 0) {
+            //     jdbc.update(RESET_FAIL_COUNT, row.idx());
+            // }
+            return LoginResult.success(row.toPortalUser());
+        } catch (DataAccessException e) {
+            log.error("Portal DB login check failed", e);
+            throw new PortalUnavailableException(e);
         }
-        if (row.password() == null || !row.password().equalsIgnoreCase(md5(rawPassword))) {
-            return Optional.empty();
+    }
+
+    @Override
+    public void recordLoginFailure(String loginId, String ip) {
+        // [portal 쓰기 보류 2026-11-24] portal 의 user_login_fail 에 남기지 않는다
+        // try {
+        //     jdbc.update(INSERT_FAIL, loginId, ip, portalNow());
+        // } catch (DataAccessException e) {
+        //     // 기록을 못 해도 로그인 결과는 이미 정해졌다 — IP 집계만 한 건 빠진다
+        //     log.error("Portal login-fail insert failed: {}", loginId, e);
+        // }
+    }
+
+    @Override
+    public PasswordChangeResult changePassword(long portalUserId, String currentRawPassword, String newRawPassword) {
+        // [portal 쓰기 보류 2026-11-24] AuthService 가 portal 계정 비밀번호 변경을 막아 여기까지 오지 않는다.
+        // 다시 켤 때 아래 줄을 지우고 AuthService.changePassword 의 portal 분기를 되살린다
+        throw new UnsupportedOperationException("Portal password change is disabled (portal writes on hold)");
+        /*
+        try {
+            List<PortalRow> rows = jdbc.query(FIND_BY_IDX, PortalRow.MAPPER, portalUserId);
+            if (rows.isEmpty()) return PasswordChangeResult.ACCOUNT_UNAVAILABLE;
+
+            PortalRow row = rows.get(0);
+            if ("Y".equals(row.revoked()) || "Y".equals(row.locked())) {
+                return PasswordChangeResult.ACCOUNT_UNAVAILABLE;
+            }
+            if (!row.passwordMatches(currentRawPassword)) {
+                return PasswordChangeResult.CURRENT_PASSWORD_MISMATCH;
+            }
+            int updated = jdbc.update(UPDATE_PASSWORD, md5(loginForm(newRawPassword)), row.idx(), row.password());
+            if (updated == 0) return PasswordChangeResult.CURRENT_PASSWORD_MISMATCH;
+
+            log.info("Portal password changed from CTMS (portalUserId={})", portalUserId);
+            return PasswordChangeResult.CHANGED;
+        } catch (DataAccessException e) {
+            log.error("Portal password change failed (portalUserId={})", portalUserId, e);
+            throw new PortalUnavailableException(e);
         }
-        // email 이 비어 있는 portal 계정도 있을 수 있어 로그인 id 로 대신함 (portal 은 id 에 이메일을 넣는다)
-        String email = StringUtils.hasText(row.email()) ? row.email().trim() : row.id();
-        return Optional.of(new PortalUser(row.idx(), email, row.firstName(), row.lastName(),
-                row.role(), row.jobTitle()));
+        */
+    }
+
+    private static String portalNow() {
+        return ZonedDateTime.now(PORTAL_ZONE).format(PORTAL_DT);
+    }
+
+    /**
+     * portal 로그인 화면이 비밀번호를 해시하기 전에 거치는 변환.
+     * getParam() 의 trim + stripslashes (htmlspecialchars 는 loginProcess.php 가 되돌린다)
+     */
+    static String loginForm(String raw) {
+        String t = phpTrim(raw);
+        StringBuilder b = new StringBuilder(t.length());
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (c != '\\') {
+                b.append(c);
+            } else if (i + 1 < t.length()) {
+                char next = t.charAt(++i);
+                b.append(next == '0' ? '\0' : next);   // PHP stripslashes: "\0" → NUL
+            }
+        }
+        return b.toString();
+    }
+
+    /** PHP trim() 기본 문자: 공백, \t, \n, \r, \0, \x0B */
+    private static String phpTrim(String s) {
+        int start = 0, end = s.length();
+        while (start < end && isPhpTrimChar(s.charAt(start))) start++;
+        while (end > start && isPhpTrimChar(s.charAt(end - 1))) end--;
+        return s.substring(start, end);
+    }
+
+    private static boolean isPhpTrimChar(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\0' || c == '\u000B';
     }
 
     /** portal 은 MD5(평문) 을 소문자 hex 로 저장한다 */
@@ -105,5 +241,24 @@ public class JdbcPortalUserProvider implements PortalUserProvider {
     }
 
     private record PortalRow(long idx, String id, String password, String firstName, String lastName,
-                             String email, String role, String jobTitle, String locked, String revoked) {}
+                             String email, String role, String jobTitle, String locked, String revoked,
+                             int failCount) {
+
+        static final org.springframework.jdbc.core.RowMapper<PortalRow> MAPPER = (rs, i) -> new PortalRow(
+                rs.getLong("idx"), rs.getString("id"), rs.getString("password"),
+                rs.getString("first_name"), rs.getString("last_name"), rs.getString("email"),
+                rs.getString("role"), rs.getString("job_title"),
+                rs.getString("locked"), rs.getString("revoked"),
+                rs.getInt("fail_count"));   // NULL 이면 0
+
+        boolean passwordMatches(String rawPassword) {
+            return password != null && password.equalsIgnoreCase(md5(loginForm(rawPassword)));
+        }
+
+        PortalUser toPortalUser() {
+            // email 이 비어 있는 portal 계정도 있을 수 있어 로그인 id 로 대신함 (portal 은 id 에 이메일을 넣는다)
+            String mail = StringUtils.hasText(email) ? email.trim() : id;
+            return new PortalUser(idx, mail, firstName, lastName, role, jobTitle);
+        }
+    }
 }

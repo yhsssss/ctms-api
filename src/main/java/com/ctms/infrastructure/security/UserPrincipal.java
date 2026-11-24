@@ -7,15 +7,10 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
-import java.util.LinkedHashSet;
-import java.util.Set;
+import java.util.List;
 
 @Getter
 public class UserPrincipal implements UserDetails {
-
-    /** portal 에서 관리자로 취급하는 역할 값 */
-    private static final Set<String> PORTAL_ADMIN_ROLES =
-            Set.of("Administrator", "System Administrator");
 
     private final Long id;
     private final String email;
@@ -25,33 +20,28 @@ public class UserPrincipal implements UserDetails {
     /** portal 역할. 자체 생성 계정은 null */
     private final String portalRole;
     private final boolean active;
+    /** 토큰 세대 — JWT 의 ver 와 비교 */
+    private final int tokenVersion;
 
     public UserPrincipal(Long id, String email, String password, Role role,
-                         String portalRole, boolean active) {
+                         String portalRole, boolean active, int tokenVersion) {
         this.id = id;
         this.email = email;
         this.password = password;
         this.role = role;
         this.portalRole = portalRole;
         this.active = active;
+        this.tokenVersion = tokenVersion;
     }
 
     /**
-     * 권한은 두 곳에서 나온다.
-     * - portal 의 Administrator / System Administrator → ROLE_ADMIN (관리자 권한은 portal 이 정한다)
-     * - CTMS 업무 역할 → ROLE_PM / ROLE_CRA / ROLE_DM (자체 생성 계정의 ROLE_ADMIN 포함)
+     * 권한은 CTMS 업무 역할(ROLE_ADMIN / PM / CRA / DM)에서만 나온다.
+     * portal 역할(portalRole)은 표시용일 뿐 CTMS 권한과 무관하다 — portal 관리자라도 CTMS 역할은 따로 지정.
      * 역할이 지정되지 않은 사용자는 권한이 없어 로그인만 가능
      */
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        Set<GrantedAuthority> authorities = new LinkedHashSet<>();
-        if (portalRole != null && PORTAL_ADMIN_ROLES.contains(portalRole)) {
-            authorities.add(new SimpleGrantedAuthority("ROLE_" + Role.ADMIN.name()));
-        }
-        if (role != null) {
-            authorities.add(new SimpleGrantedAuthority("ROLE_" + role.name()));
-        }
-        return authorities;
+        return role == null ? List.of() : List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
     }
 
     @Override public String getUsername() { return email; }

@@ -58,6 +58,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/templates/**").hasAnyRole("ADMIN", "PM", "CRA")
                 // 본인 정보는 역할이 없어도 조회 가능 - (역할 미지정 안내용)
                 .requestMatchers(HttpMethod.GET, "/api/users/me").authenticated()
+                // 본인 비밀번호 변경도 역할과 무관
+                .requestMatchers(HttpMethod.PUT, "/api/users/me/password").authenticated()
                 // 그 외에는 CTMS 역할이 지정된 사용자만 — portal 에서 갓 들어온 미지정 사용자 차단
                 .anyRequest().hasAnyRole("ADMIN", "PM", "CRA", "DM")
             )

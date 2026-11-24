@@ -3,12 +3,15 @@ package com.ctms.domain.user.controller;
 import com.ctms.common.ApiResponse;
 import com.ctms.domain.user.entity.Role;
 import com.ctms.domain.user.entity.User;
+import com.ctms.domain.user.controller.AuthController.TokenResponse;
+import com.ctms.domain.user.service.AuthService;
 import com.ctms.domain.user.service.UserService;
 import com.ctms.infrastructure.security.UserPrincipal;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -24,6 +27,7 @@ import java.util.List;
 public class UserController {
 
     private final UserService userService;
+    private final AuthService authService;
 
     @PostMapping("/admin/users")
     @PreAuthorize("hasRole('ADMIN')")
@@ -61,12 +65,13 @@ public class UserController {
         return ApiResponse.ok(users.stream().map(UserResponse::from).toList());
     }
 
+    /** 배정 화면용 — 활성 사용자만 */
     @GetMapping("/users")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<List<UserResponse>> getUsersByRoleForAssignment(
             @RequestParam(required = false) Role role) {
         List<User> users = role != null
-                ? userService.getUsersByRole(role)
+                ? userService.getActiveUsersByRole(role)
                 : userService.getAssignableUsers();
         return ApiResponse.ok(users.stream().map(UserResponse::from).toList());
     }
@@ -75,6 +80,17 @@ public class UserController {
     public ApiResponse<UserResponse> getMe(@AuthenticationPrincipal UserPrincipal principal) {
         User user = userService.getById(principal.getId());
         return ApiResponse.ok(UserResponse.from(user));
+    }
+
+    /**
+     * 본인 비밀번호 변경. portal 계정이면 portal 의 비밀번호가 바뀐다.
+     * 다른 기기의 로그인은 끊기고, 이 요청에는 새 토큰을 돌려준다 — 프론트는 저장된 토큰을 바꿔 끼울 것
+     */
+    @PutMapping("/users/me/password")
+    public ApiResponse<TokenResponse> changePassword(@AuthenticationPrincipal UserPrincipal principal,
+                                                     @Valid @RequestBody ChangePasswordRequest request) {
+        String token = authService.changePassword(principal.getId(), request.currentPassword(), request.newPassword());
+        return ApiResponse.ok(new TokenResponse(token));
     }
 
     @PostMapping(value = "/users/me/signature", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -93,6 +109,11 @@ public class UserController {
             Role role) {}
 
     public record UpdateUserRequest(@NotBlank String name, Role role) {}
+
+    /** 8자 이상 — 프론트 사용자 생성 화면과 같은 기준 */
+    public record ChangePasswordRequest(
+            @NotBlank String currentPassword,
+            @NotBlank @Size(min = 8, max = 100) String newPassword) {}
 
     public record UserResponse(Long id, String email, String name, Role role,
                                String portalRole, String jobTitle, boolean isActive) {

@@ -16,6 +16,17 @@ public enum ErrorCode {
     EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "Email is already in use"),
     USER_INACTIVE(HttpStatus.FORBIDDEN, "Account is inactive"),
     PORTAL_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Login is temporarily unavailable. Please try again later."),
+    // 로그인 실패 제한 — 문구는 portal 로그인 화면(loginProcess.php)과 같게
+    BAD_CREDENTIALS(HttpStatus.UNAUTHORIZED, "Invalid email or password."),
+    ACCOUNT_LOCKED(HttpStatus.LOCKED, "Your account has been locked. Please contact your administrator."),
+    LOGIN_IP_BLOCKED(HttpStatus.TOO_MANY_REQUESTS, "Too many failed login attempts from your network. Please try again later."),
+    // 비밀번호 변경 — 401 이면 프론트가 로그아웃시키므로 400
+    CURRENT_PASSWORD_INCORRECT(HttpStatus.BAD_REQUEST, "Current password is incorrect."),
+    NEW_PASSWORD_INVALID(HttpStatus.BAD_REQUEST, "The new password cannot start or end with a space or contain a backslash (\\)."),
+    NEW_PASSWORD_SAME(HttpStatus.BAD_REQUEST, "The new password must be different from the current password."),
+    // portal 쓰기 보류 중 (2026-11-24) — portal 계정은 portal 에서 비밀번호를 바꾼다
+    PORTAL_PASSWORD_CHANGE_DISABLED(HttpStatus.BAD_REQUEST, "Portal accounts must change their password in the portal."),
+    ASSIGNEE_INACTIVE(HttpStatus.BAD_REQUEST, "Cannot assign: this user is inactive"),
 
     // Study
     STUDY_NOT_FOUND(HttpStatus.NOT_FOUND, "Study not found"),

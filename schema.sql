@@ -12,6 +12,7 @@ CREATE TABLE `user` (
     `job_title`        VARCHAR(100)    NULL                          COMMENT '직함 (portal)',
     `sig_image_path`   VARCHAR(500)    NULL                          COMMENT 'PM 서명 이미지 경로',
     `is_active`        TINYINT(1)      NOT NULL DEFAULT 1            COMMENT '활성 여부',
+    `token_version`    INT             NOT NULL DEFAULT 0            COMMENT '토큰 세대 — 로그아웃·비밀번호 변경·비활성화 때 올라가 이전 토큰을 무효로 함',
     `create_dttm`      DATETIME(6)     NOT NULL                      COMMENT '생성일시',
     `update_dttm`      DATETIME(6)     NULL                          COMMENT '수정일시',
     `create_user_id`   BIGINT          NULL                          COMMENT '생성자 ID',

@@ -163,10 +163,14 @@ public class StudyController {
         }
     }
 
-    public record MemberResponse(Long userId, String name, String email, Role role) {
+    /**
+     * 비활성 멤버도 목록에는 남긴다 (빼려면 보여야 함). isActive 로 구분 —
+     * 담당 CRA 선택지에서는 프론트가 걸러야 하고, 서버도 비활성 CRA 지정은 거부한다
+     */
+    public record MemberResponse(Long userId, String name, String email, Role role, boolean isActive) {
         static MemberResponse from(StudyMember m) {
             return new MemberResponse(m.getUser().getId(), m.getUser().getName(),
-                    m.getUser().getEmail(), m.getRole());
+                    m.getUser().getEmail(), m.getRole(), m.getUser().isActive());
         }
     }
 

@@ -51,6 +51,7 @@ services:
       PORTAL_DB_URL: ${PORTAL_DB_URL:-}
       PORTAL_DB_USERNAME: ${PORTAL_DB_USERNAME:-}
       PORTAL_DB_PASSWORD: ${PORTAL_DB_PASSWORD:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     ports:
       # 바인딩 주소까지 줄 수 있음 — 예) API_PUBLISH=127.0.0.1:21000
       - "${API_PUBLISH:-8080}:8080"

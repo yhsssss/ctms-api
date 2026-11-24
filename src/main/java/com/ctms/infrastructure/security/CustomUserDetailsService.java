@@ -24,7 +24,7 @@ public class CustomUserDetailsService implements UserDetailsService {
     }
 
     @Transactional(readOnly = true)
-    public UserDetails loadUserById(Long id) {
+    public UserPrincipal loadUserById(Long id) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found: " + id));
         return toUserPrincipal(user);
@@ -32,6 +32,6 @@ public class CustomUserDetailsService implements UserDetailsService {
 
     private UserPrincipal toUserPrincipal(User user) {
         return new UserPrincipal(user.getId(), user.getEmail(), user.getPassword(),
-                user.getRole(), user.getPortalRole(), user.isActive());
+                user.getRole(), user.getPortalRole(), user.isActive(), user.getTokenVersion());
     }
 }

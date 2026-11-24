@@ -71,9 +71,16 @@ public class UserService {
         return userRepository.findByRole(role);
     }
 
+    /** 배정용 — 활성 사용자만 */
+    @Transactional(readOnly = true)
+    public List<User> getActiveUsersByRole(Role role) {
+        return userRepository.findByRoleAndIsActive(role, true);
+    }
+
+    /** 배정용 — 활성 PM·CRA */
     @Transactional(readOnly = true)
     public List<User> getAssignableUsers() {
-        return userRepository.findByRoleIn(List.of(Role.PM, Role.CRA));
+        return userRepository.findByRoleInAndIsActive(List.of(Role.PM, Role.CRA), true);
     }
 
     @Transactional(readOnly = true)

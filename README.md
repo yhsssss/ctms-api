@@ -558,26 +558,57 @@ A user carries **two** roles:
 | `portal_role` | external portal | `Administrator` / `System Administrator` / `User` |
 | `role` (CTMS) | CTMS administrator | `ADMIN` / `PM` / `CRA` / `DM` — **nullable** |
 
-Admin rights come from `portal_role`; what a person may do in CTMS comes from `role`, which an administrator
-assigns by hand. There is no automatic mapping between the two. A user whose CTMS role is unset can log in
-and read `GET /api/users/me`, and nothing else.
+CTMS permissions come from `role` alone, which an administrator assigns by hand. `portal_role` is copied for
+display only — a portal administrator is not a CTMS administrator unless given `role = ADMIN`. A user whose
+CTMS role is unset can log in, read `GET /api/users/me` and change their password, and nothing else.
 
-### Login with portal fallback
+### Login (portal first)
 
 ```
 POST /api/auth/login
-  ├ CTMS account exists      → verify BCrypt hash
-  └ no CTMS account          → ask the portal (PortalUserProvider)
-                                ├ rejected → 401
-                                └ accepted → create the account and log in
+  ├ same IP failed > 10 times in 10 min (portal user_login_fail) → 429
+  ├ portal account, password OK     → link / create the CTMS account, log in
+  ├ portal account locked           → 423
+  ├ portal account, wrong password  → 401 "Invalid email or password." (not counted — see below)
+  └ not in the portal (or revoked)  → CTMS-only account? verify its BCrypt hash, else 401
 ```
 
-A portal-provisioned account stores a BCrypt hash of the password the user typed, so subsequent logins never
-reach the portal. `first_name` + `last_name` are joined into `name`; `portal_user_id`, `portal_role` and
-`job_title` are copied; the CTMS `role` is left unset for an administrator to fill in.
+The portal is the source of truth for portal accounts: their password, lock and fail count live in the
+portal DB, and CTMS keeps no copy of the password (a random, unusable hash fills `password_hash`). The
+password check mirrors the portal's `loginProcess.php` (MD5 after `trim` + `stripslashes`).
+`first_name` + `last_name` are joined into `name`; `portal_user_id`, `portal_role` and `job_title` are synced
+on each login; the CTMS `role` is left for an administrator to fill in.
+
+> **Portal integration phase 1 (2026-11-24): CTMS only reads the portal DB.** Writing fail counts, locks,
+> `user_login_fail` rows and password changes is commented out (search `[portal 쓰기 보류 2026-11-24]`). CTMS
+> respects locks and IP blocks recorded by the portal itself, but its own failed logins are not counted, so
+> CTMS logins have no failure limit for now. Portal signatures and SSO are not part of phase 1.
 
 Portal access is behind the `PortalUserProvider` interface — `portal.enabled` (env `PORTAL_ENABLED`) is `false`
-by default, which disables the fallback entirely and leaves login working off CTMS accounts only.
+by default, which leaves login working off CTMS accounts only, without failure limits. Only the live server
+sets it to `true` (in its own `.env`); the development server leaves it off. When enabled, the portal DB
+account needs `SELECT` on `user` and `user_login_fail` only. Behind two proxy hops whose middle one has a
+public IP, set `TRUSTED_PROXIES` to that IP (regex) so the IP limit sees the real client address.
+
+### Tokens, logout and password change
+
+A JWT carries the user's token generation (`ver`), compared with `user.token_version` on every request.
+Bumping it invalidates every token issued before — on logout, password change and deactivation. A deactivated
+account is cut off immediately, and reactivating it does not revive old tokens.
+
+```
+POST /api/auth/logout                          # all of this user's sessions, every device
+PUT  /api/users/me/password                    { "currentPassword", "newPassword" }  → { "accessToken" }
+```
+
+The password change updates `password_hash` for CTMS-only accounts. Portal accounts get `400` "Portal accounts
+must change their password in the portal." while portal writes are on hold (phase 1). The new password must be 8–100 characters, differ from the current one, and contain no leading or
+trailing whitespace or backslash (the portal login strips those). It returns a fresh token — replace the stored
+one; every other session is logged out. A wrong current password answers `400`, not `401`.
+
+> Requires `migrations/2026-11-17_user_token_version.sql` on existing databases (`ddl-auto: validate` refuses to
+> start without the column). Tokens issued before it carry no `ver` and count as generation 0, so nobody is
+> logged out by the upgrade.
 
 ---
 
@@ -586,15 +617,17 @@ by default, which disables the fallback entirely and leaves login working off CT
 ```
 POST /api/admin/users                        { "email", "password", "name", "role" }
 PUT  /api/admin/users/{userId}               { "name", "role" }
-POST /api/admin/users/{userId}/deactivate
+POST /api/admin/users/{userId}/deactivate    # also logs the user out everywhere
 POST /api/admin/users/{userId}/activate
-GET  /api/admin/users?role=CRA               # role optional — omit it for all users
-GET  /api/users?role=CRA                     # ADMIN / PM — assignable users
+GET  /api/admin/users?role=CRA               # role optional — all users, inactive included
+GET  /api/users?role=CRA                     # ADMIN / PM — assignable users, active only
 GET  /api/users/me
+PUT  /api/users/me/password                  # any logged-in user — see above
 POST /api/users/me/signature                 # PM only, multipart/form-data
 ```
 > `role` must be one of `ADMIN` / `PM` / `CRA`; any other value is rejected with `400` listing the allowed
-> values. Email and password cannot be changed after creation — `PUT` takes `name` and `role` only.
+> values. Email cannot be changed after creation — `PUT` takes `name` and `role` only. Inactive users cannot
+> be added to a study or put in charge of a site; study member lists still show them, with `isActive: false`.
 
 ---
 
