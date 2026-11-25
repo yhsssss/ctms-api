@@ -1,25 +1,30 @@
 package com.ctms.infrastructure.portal;
 
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
-import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.Properties;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 
 /**
  * portal DB(epassc5_kcrn_portal)의 user / user_login_fail 테이블을 직접 읽고 쓴다.
@@ -39,10 +44,14 @@ import java.util.Optional;
  *
  * [portal 쓰기 보류 2026-11-24] 연동 1단계는 portal DB 를 읽기만 한다 (portal DB 계정도 SELECT 만).
  * 실패 횟수·잠금·실패 기록·비밀번호 변경 쓰기는 주석 처리해 두었다 — 다시 켤 때 이 표시로 찾는다.
+ * (다시 켤 때: 주석 안의 jdbc 호출은 withPortalConnection 안으로 옮기고, 연결의 읽기 전용 설정을 풀어야 한다)
  * 읽기는 그대로: 사용자 조회, 잠김·탈퇴 확인, 같은 IP 의 최근 실패 건수(portal 화면에서 쌓인 것).
  *
- * DataSource 를 빈으로 등록하지 않는 이유: 두 번째 DataSource 빈이 생기면
- * Spring Boot 가 CTMS 본 DataSource 자동 구성을 건너뛴다
+ * 연결 (2026-11-25): 연결 풀을 두지 않는다. portal 을 볼 때마다 연결을 새로 열고, 끝나면 바로 닫는다 —
+ * 평소에는 portal DB 연결이 하나도 없다 (cPanel DB 계정의 동시 연결 수 제한, CTMS DB 와 같은 계정).
+ * 동시에 여는 연결은 최대 {@code portal.datasource.max-connections}개(기본 1) — 넘으면 차례를 기다린다.
+ * DataSource 빈으로 등록하지 않는 것도 의도: 두 번째 DataSource 빈이 생기면 Spring Boot 가
+ * CTMS 본 DataSource 자동 구성을 건너뛴다.
  */
 @Slf4j
 @Component
@@ -85,37 +94,64 @@ public class JdbcPortalUserProvider implements PortalUserProvider {
     private static final ZoneId PORTAL_ZONE = ZoneId.of("America/New_York");
     private static final DateTimeFormatter PORTAL_DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    private final HikariDataSource dataSource;
-    private final JdbcTemplate jdbc;
+    /** 연결 차례를 기다리는 최대 시간 — 넘으면 portal 응답 없음으로 본다 */
+    private static final int WAIT_FOR_CONNECTION_SECONDS = 5;
+    /** 쿼리 하나의 응답 상한 */
+    private static final int QUERY_TIMEOUT_SECONDS = 5;
+
+    private final String url;
+    private final Properties connectionProperties = new Properties();
+    private final Semaphore connectionPermits;
 
     public JdbcPortalUserProvider(@Value("${portal.datasource.url}") String url,
                                   @Value("${portal.datasource.username}") String username,
-                                  @Value("${portal.datasource.password}") String password) {
-        HikariConfig config = new HikariConfig();
-        config.setPoolName("portal");
-        config.setJdbcUrl(url);
-        config.setUsername(username);
-        config.setPassword(password);
-        config.setMaximumPoolSize(3);
-        config.setMinimumIdle(0);
-        config.setConnectionTimeout(5_000);
-        // 기동 시 portal 이 내려가 있어도 CTMS 는 떠야 한다 — 로컬 계정 로그인은 portal 없이 된다
-        config.setInitializationFailTimeout(-1);
-        this.dataSource = new HikariDataSource(config);
-        this.jdbc = new JdbcTemplate(dataSource);
-        log.info("Portal user provider enabled: {}", url);
+                                  @Value("${portal.datasource.password}") String password,
+                                  @Value("${portal.datasource.max-connections:1}") int maxConnections) {
+        this.url = url;
+        connectionProperties.setProperty("user", username);
+        connectionProperties.setProperty("password", password);
+        // 접속 시도 3초, 응답 5초 — portal DB 가 멈춰도 로그인 요청이 끝없이 기다리지 않게
+        connectionProperties.setProperty("connectTimeout", "3000");
+        connectionProperties.setProperty("socketTimeout", "5000");
+        this.connectionPermits = new Semaphore(Math.max(maxConnections, 1), true);
+        // 기동 때는 접속하지 않는다 — portal 이 내려가 있어도 CTMS 는 뜬다
+        log.info("Portal user provider enabled: {} (connect per use, max {} at a time)", url, maxConnections);
     }
 
-    @PreDestroy
-    public void close() {
-        dataSource.close();
+    /**
+     * portal 연결을 하나 열어 일을 시키고 바로 닫는다. 한 번 호출 안의 쿼리들은 같은 연결을 쓴다.
+     * 연결은 읽기 전용 — 연동 1단계는 읽기만 (DB 계정 권한도 SELECT 만).
+     *
+     * @throws PortalUnavailableException 연결 차례를 못 받았거나 접속에 실패한 경우
+     */
+    private <T> T withPortalConnection(Function<JdbcTemplate, T> work) {
+        try {
+            if (!connectionPermits.tryAcquire(WAIT_FOR_CONNECTION_SECONDS, TimeUnit.SECONDS)) {
+                log.error("Portal DB: no connection slot within {}s", WAIT_FOR_CONNECTION_SECONDS);
+                throw new PortalUnavailableException(new IllegalStateException("Portal connections are busy"));
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new PortalUnavailableException(e);
+        }
+        try (Connection connection = DriverManager.getConnection(url, connectionProperties)) {
+            connection.setReadOnly(true);
+            JdbcTemplate jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+            jdbc.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
+            return work.apply(jdbc);
+        } catch (SQLException e) {
+            log.error("Portal DB connection failed", e);
+            throw new PortalUnavailableException(e);
+        } finally {
+            connectionPermits.release();
+        }
     }
 
     @Override
     public boolean isIpBlocked(String ip) {
         if (!StringUtils.hasText(ip)) return false;
         try {
-            Integer count = jdbc.queryForObject(COUNT_IP_FAILS, Integer.class, ip);
+            Integer count = withPortalConnection(jdbc -> jdbc.queryForObject(COUNT_IP_FAILS, Integer.class, ip));
             return count != null && count > LOGIN_FAIL_IP_LIMIT;   // portal 도 '초과' 로 판정
         } catch (DataAccessException e) {
             log.error("Portal login-fail lookup failed", e);
@@ -126,7 +162,7 @@ public class JdbcPortalUserProvider implements PortalUserProvider {
     @Override
     public LoginResult authenticate(String loginId, String rawPassword) {
         try {
-            Optional<PortalRow> found = findLoginRow(loginId);
+            Optional<PortalRow> found = withPortalConnection(jdbc -> findLoginRow(jdbc, loginId));
             if (found.isEmpty()) return LoginResult.of(LoginStatus.NOT_FOUND);
 
             PortalRow row = found.get();
@@ -175,7 +211,7 @@ public class JdbcPortalUserProvider implements PortalUserProvider {
      * </ol>
      * 같은 email 의 활성 계정이 둘 이상이면 어느 계정인지 알 수 없으므로 email 로는 고르지 않는다.
      */
-    private Optional<PortalRow> findLoginRow(String loginId) {
+    private Optional<PortalRow> findLoginRow(JdbcTemplate jdbc, String loginId) {
         String input = phpTrim(loginId);
         List<PortalRow> byEmail = input.isEmpty() ? List.of() : jdbc.query(FIND_BY_EMAIL, PortalRow.MAPPER, input);
         List<PortalRow> active = byEmail.stream().filter(r -> !"Y".equals(r.revoked())).toList();

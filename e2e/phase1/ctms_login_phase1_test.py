@@ -142,6 +142,18 @@ check("F CTMS 전용 계정 비밀번호 변경 200", r[0] == 200, r)
 check("F 새 비밀번호 로그인 200", login("cra3@ctms.com", "Local#Pass1", xff="10.0.0.7")[0] == 200)
 check("F 예전 비밀번호 401", login("cra3@ctms.com", "password", xff="10.0.0.7")[0] == 401)
 
+# ── I portal 연결은 쓸 때만 — 끝나면 바로 닫고, 동시에 몰려도 차례로 처리 ──
+import threading
+codes = []
+def one_login():
+    codes.append(login("puser@test.com", "Portal#123", xff="10.0.0.8")[0])
+threads = [threading.Thread(target=one_login) for _ in range(5)]
+for t in threads: t.start()
+for t in threads: t.join()
+check("I 동시 로그인 5건 모두 200 (연결 1개로 차례로)", codes == [200] * 5, codes)
+open_conns = portal("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE USER='ctms_ro'")
+check("I 로그인이 끝나면 portal 연결이 남아 있지 않음", open_conns == "0", open_conns)
+
 # ── G portal DB 는 그대로 ─────────────────────────────────
 after = portal_snapshot()
 check("G portal user·user_login_fail 내용이 시험 전과 같음", before == after, f"{before} / {after}")

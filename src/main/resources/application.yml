@@ -10,10 +10,19 @@ server:
 
 spring:
   datasource:
-    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:ctms}?serverTimezone=${DB_TIMEZONE:Asia/Seoul}&characterEncoding=UTF-8
+    # connectTimeout: 접속 시도 상한, socketTimeout: 쿼리 응답 대기 상한 (원격 cPanel DB 에서 네트워크가 멈추면 요청이 끝없이 기다리지 않게)
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:ctms}?serverTimezone=${DB_TIMEZONE:Asia/Seoul}&characterEncoding=UTF-8&connectTimeout=5000&socketTimeout=${DB_SOCKET_TIMEOUT_MS:60000}
     username: ${DB_USERNAME:ctms_user}
     password: ${DB_PASSWORD:ctms_pass}
     driver-class-name: com.mysql.cj.jdbc.Driver
+    # cPanel DB 계정은 동시 연결 수 제한이 있고 portal 연결도 같은 계정을 쓴다 — 기본 1개, 운영만 .env 에 DB_POOL_MAX=2
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:1}
+      # 평소에는 연결을 두지 않는다 — 아무도 안 쓰고 idle-timeout(기본 10분)이 지나면 끊고, 다음 요청 때 다시 연결
+      # (최소 유지 수가 최대보다 작을 때만 idle-timeout 이 적용된다 — DB_POOL_MIN_IDLE 은 0 으로 둘 것)
+      minimum-idle: ${DB_POOL_MIN_IDLE:0}
+      idle-timeout: ${DB_IDLE_TIMEOUT_MS:600000}
+      connection-timeout: 10000
 
   jpa:
     hibernate:
@@ -46,11 +55,13 @@ portal:
   # 외부 portal 연동 스위치. true 면 로그인 때마다 portal DB 의 user 테이블로 먼저 검증
   enabled: ${PORTAL_ENABLED:false}
   # portal DB(epassc5_kcrn_portal). enabled=false 면 쓰이지 않음
-  # 필요 권한 (연동 1단계, 읽기만): SELECT user, user_login_fail. 운영 서버만 PORTAL_ENABLED=true
+  # 필요 권한 (연동 1단계, 읽기만): SELECT user, user_login_fail. 운영·개발 서버 모두 운영 portal DB 를 읽는다
   datasource:
     url: ${PORTAL_DB_URL:}
     username: ${PORTAL_DB_USERNAME:}
     password: ${PORTAL_DB_PASSWORD:}
+    # 연결 풀 없음 — 로그인 때 열고 바로 닫는다. 동시에 여는 연결은 최대 이 개수 (CTMS DB 와 같은 계정 — 동시 연결 수 제한)
+    max-connections: ${PORTAL_DB_MAX_CONNECTIONS:1}
 
 storage:
   local:

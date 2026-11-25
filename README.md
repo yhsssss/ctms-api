@@ -588,9 +588,18 @@ on each login; the CTMS `role` is left for an administrator to fill in.
 > CTMS logins have no failure limit for now. Portal signatures and SSO are not part of phase 1.
 
 Portal access is behind the `PortalUserProvider` interface — `portal.enabled` (env `PORTAL_ENABLED`) is `false`
-by default, which leaves login working off CTMS accounts only, without failure limits. Only the live server
-sets it to `true` (in its own `.env`); the development server leaves it off. When enabled, the portal DB
-account needs `SELECT` on `user` and `user_login_fail` only. Behind two proxy hops whose middle one has a
+by default, which leaves login working off CTMS accounts only, without failure limits. Both the live and the
+development server set it to `true` and read the live portal DB. When enabled, the portal DB account needs
+`SELECT` on `user` and `user_login_fail` only. The portal has no connection pool: CTMS opens a read-only
+connection when it needs the portal (at login) and closes it right after, at most `PORTAL_DB_MAX_CONNECTIONS`
+(default 1) at a time — further logins wait their turn for up to 5 s.
+
+The CTMS DB pool is small on purpose — `DB_POOL_MAX` defaults to 1 and only the live server sets it to 2
+and it keeps no idle connection: after `DB_IDLE_TIMEOUT_MS` (default 10 min) with no use the connection is
+closed, and the next request opens a new one (`DB_POOL_MIN_IDLE` must stay 0 for that). The cPanel DB account
+caps concurrent connections and the portal uses the same account.
+Connect and query time are capped (`DB_SOCKET_TIMEOUT_MS`, default 60 s for CTMS; 3 s / 5 s for the portal) so a
+stalled remote DB cannot hang requests. Behind two proxy hops whose middle one has a
 public IP, set `TRUSTED_PROXIES` to that IP (regex) so the IP limit sees the real client address.
 
 ### Tokens, logout and password change
