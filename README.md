@@ -564,7 +564,7 @@ administrator can override it:
 | Column | Set by | Meaning |
 |---|---|---|
 | `auto_role` | each portal login | `role_mapping` result from portal role + job title. `NULL` for local accounts |
-| `role_override` | CTMS administrator (`PUT /api/admin/users/{id}`) | Wins over `auto_role`. Sending `role: null` clears it |
+| `role_override` | CTMS administrator (`PUT /api/admin/users/{id}`) | Wins over `auto_role`. Choosing the same value as `auto_role`, or sending `role: null`, clears it (`NULL`) |
 | `role` | both of the above | `role_override` if set, else `auto_role` — the only column permission checks read |
 
 Mapping lives in the `role_mapping` table and is edited with SQL — no restart. CTMS reads it on every portal
@@ -661,7 +661,7 @@ one; every other session is logged out. A wrong current password answers `400`, 
 
 ```
 POST /api/admin/users                        { "email", "password", "name", "role" }
-PUT  /api/admin/users/{userId}               { "name", "role" }   # role = override; null → back to auto role
+PUT  /api/admin/users/{userId}               { "role" }   # applies at once; = auto role or null → override cleared
 POST /api/admin/users/{userId}/deactivate    # also logs the user out everywhere
 POST /api/admin/users/{userId}/activate
 GET  /api/admin/users?role=CRA               # role optional — all users, inactive included
@@ -671,8 +671,8 @@ PUT  /api/users/me/password                  # any logged-in user — see above
 POST /api/users/me/signature                 # PM only, multipart/form-data
 ```
 > `role` must be one of `ADMIN` / `PM` / `CRA` / `DM` / `VIEWER`; any other value is rejected with `400` listing the allowed
-> values. Email cannot be changed after creation — `PUT` takes `name` and `role` only. A `role` equal to the
-> current one changes nothing (so a name-only save does not pin the automatic role). Inactive users cannot
+> values. Email and name cannot be changed — the name comes from the portal on each login, and a `name` sent
+> to `PUT` is ignored. The new `role` takes effect on the user's next request (no re-login). Inactive users cannot
 > be added to a study or put in charge of a site; study member lists still show them, with `isActive: false`.
 
 ---

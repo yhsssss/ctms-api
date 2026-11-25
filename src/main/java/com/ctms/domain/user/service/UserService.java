@@ -38,10 +38,11 @@ public class UserService {
         return userRepository.save(user);
     }
 
+    /** 관리자 수정 — 역할만 바꾼다. 이름은 portal 에서 로그인 때 들어오므로 바꾸지 않는다 */
     @Transactional
-    public User updateUser(Long userId, String name, Role role) {
+    public User updateUser(Long userId, Role role) {
         User user = getById(userId);
-        user.updateProfile(name, role);
+        user.changeRole(role);
         return user;
     }
 

@@ -40,7 +40,7 @@ public class UserController {
     @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<UserResponse> updateUser(@PathVariable Long userId,
                                                 @Valid @RequestBody UpdateUserRequest request) {
-        User user = userService.updateUser(userId, request.name(), request.role());
+        User user = userService.updateUser(userId, request.role());
         return ApiResponse.ok(UserResponse.from(user));
     }
 
@@ -109,10 +109,11 @@ public class UserController {
             Role role) {}
 
     /**
-     * role: 지금 역할과 다르면 관리자 지정 역할이 된다. null 이면 지정을 지워 portal 자동 역할로 돌아간다
-     * (로컬 계정은 역할 없음). 지금 역할과 같으면 그대로 둔다
+     * role: 바로 실제 역할이 된다. portal 자동 역할과 같으면 관리자 지정은 남기지 않고(null), 다르면 관리자 지정.
+     * null 이면 지정을 지워 자동 역할로 (로컬 계정은 역할 없음).
+     * name: 받아도 무시한다 — 이름은 portal 에서 로그인 때 맞춘다 (2026-11-25, 예전 화면이 보내도 오류 없게 남겨 둠)
      */
-    public record UpdateUserRequest(@NotBlank String name, Role role) {}
+    public record UpdateUserRequest(String name, Role role) {}
 
     /** 8자 이상 — 프론트 사용자 생성 화면과 같은 기준 */
     public record ChangePasswordRequest(

@@ -181,7 +181,18 @@ check("J 관리자가 CRA → PM 지정 200", r[0] == 200 and r[1]["data"]["role
 login("puser@test.com", "Portal#123")
 check("J 다음 로그인에도 지정 역할 유지", roles("puser@test.com") == "PM|CRA|PM", roles("puser@test.com"))
 r = call("PUT", f"/api/admin/users/{puid}", {"name": "Pat Renamed", "role": "PM"}, token=adm)
-check("J 이름만 저장해도 지정 그대로", r[0] == 200 and roles("puser@test.com") == "PM|CRA|PM", roles("puser@test.com"))
+check("J 이름을 보내도 바뀌지 않음 (portal 이름 그대로)", r[0] == 200 and r[1]["data"]["name"] == "Pat User"
+      and ctms("SELECT name FROM user WHERE email='puser@test.com'") == "Pat User", r)
+check("J 같은 지정 역할을 다시 보내도 그대로", roles("puser@test.com") == "PM|CRA|PM", roles("puser@test.com"))
+pu_tok = token_of(login("puser@test.com", "Portal#123"))
+call("PUT", f"/api/admin/users/{puid}", {"role": "ADMIN"}, token=adm)
+check("J 역할 변경은 재로그인 없이 바로 적용 (기존 토큰으로 관리자 API 200)",
+      call("GET", "/api/admin/users", token=pu_tok)[0] == 200)
+r = call("PUT", f"/api/admin/users/{puid}", {"role": "CRA"}, token=adm)
+check("J 자동 역할과 같은 값을 고르면 지정은 null", r[0] == 200 and r[1]["data"]["roleOverride"] is None
+      and roles("puser@test.com") == "CRA|CRA|-", roles("puser@test.com"))
+check("J 지정이 풀리자 바로 관리자 API 403", call("GET", "/api/admin/users", token=pu_tok)[0] == 403)
+call("PUT", f"/api/admin/users/{puid}", {"name": "Pat User", "role": "PM"}, token=adm)
 r = call("PUT", f"/api/admin/users/{puid}", {"name": "Pat User", "role": None}, token=adm)
 check("J 지정 지우면 자동 역할(CRA)로", r[0] == 200 and roles("puser@test.com") == "CRA|CRA|-", roles("puser@test.com"))
 

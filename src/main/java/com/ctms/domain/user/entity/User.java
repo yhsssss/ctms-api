@@ -70,15 +70,13 @@ public class User extends BaseEntity {
     private int tokenVersion = 0;
 
     /**
-     * 관리자 수정. 받은 역할이 지금 역할과 같으면 지정 여부를 건드리지 않는다 — 이름만 고친 저장이
-     * 자동 역할을 지정 역할로 굳히지 않게. 다르면 관리자 지정으로 두고, null 이면 지정을 지워 자동 역할로 돌린다
+     * 관리자의 역할 변경 — 바로 실제 역할이 된다 (권한은 요청마다 DB 에서 읽으므로 재로그인 불필요).
+     * 자동 역할과 같은 값이면 지정으로 남기지 않는다(null) — 그래야 나중에 portal 직함·매핑이 바뀔 때 따라간다.
+     * null 을 받으면 지정을 지워 자동 역할로 돌린다. 이름은 portal 에서 오므로 여기서 바꾸지 않는다 (2026-11-25)
      */
-    public void updateProfile(String name, Role role) {
-        this.name = name;
-        if (role != this.role) {
-            this.roleOverride = role;
-            applyEffectiveRole();
-        }
+    public void changeRole(Role role) {
+        this.roleOverride = (role == this.autoRole) ? null : role;
+        applyEffectiveRole();
     }
 
     /** portal 로그인 성공 시마다 호출 — 로컬 계정이면 이때 portal 계정에 연결된다 */
