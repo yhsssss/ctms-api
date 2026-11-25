@@ -32,6 +32,7 @@ public class UserService {
                 .password(passwordEncoder.encode(rawPassword))
                 .name(name)
                 .role(role)
+                .roleOverride(role)   // 로컬 계정은 자동 역할이 없으니 관리자가 준 역할이 곧 지정 역할
                 .isActive(true)
                 .build();
         return userRepository.save(user);

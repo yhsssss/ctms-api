@@ -108,6 +108,10 @@ public class UserController {
             @NotBlank String name,
             Role role) {}
 
+    /**
+     * role: 지금 역할과 다르면 관리자 지정 역할이 된다. null 이면 지정을 지워 portal 자동 역할로 돌아간다
+     * (로컬 계정은 역할 없음). 지금 역할과 같으면 그대로 둔다
+     */
     public record UpdateUserRequest(@NotBlank String name, Role role) {}
 
     /** 8자 이상 — 프론트 사용자 생성 화면과 같은 기준 */
@@ -115,10 +119,13 @@ public class UserController {
             @NotBlank String currentPassword,
             @NotBlank @Size(min = 8, max = 100) String newPassword) {}
 
+    /** role = 실제 권한. autoRole = portal 매핑 결과, roleOverride = 관리자 지정 (없으면 null) */
     public record UserResponse(Long id, String email, String name, Role role,
+                               Role autoRole, Role roleOverride,
                                String portalRole, String jobTitle, boolean isActive) {
         static UserResponse from(User u) {
             return new UserResponse(u.getId(), u.getEmail(), u.getName(), u.getRole(),
+                    u.getAutoRole(), u.getRoleOverride(),
                     u.getPortalRole(), u.getJobTitle(), u.isActive());
         }
     }

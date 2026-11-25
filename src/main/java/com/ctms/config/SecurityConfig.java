@@ -60,7 +60,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/users/me").authenticated()
                 // 본인 비밀번호 변경도 역할과 무관
                 .requestMatchers(HttpMethod.PUT, "/api/users/me/password").authenticated()
-                // 그 외에는 CTMS 역할이 지정된 사용자만 — portal 에서 갓 들어온 미지정 사용자 차단
+                // 그 외에는 CTMS 역할이 지정된 사용자만 — 역할 없음·VIEWER 차단.
+                // VIEWER 가 볼 범위는 아직 정하지 않음 (2026-11-25) — 정하면 여기와 각 GET 의 @PreAuthorize 에 넣는다
                 .anyRequest().hasAnyRole("ADMIN", "PM", "CRA", "DM")
             )
             // 토큰이 없거나 무효면 401 — 기본값(403)이면 권한 부족과 구분이 안 돼 프론트가 로그인 화면으로 보내지 못함.

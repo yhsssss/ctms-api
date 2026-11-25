@@ -35,9 +35,9 @@ public class UserPrincipal implements UserDetails {
     }
 
     /**
-     * 권한은 CTMS 업무 역할(ROLE_ADMIN / PM / CRA / DM)에서만 나온다.
-     * portal 역할(portalRole)은 표시용일 뿐 CTMS 권한과 무관하다 — portal 관리자라도 CTMS 역할은 따로 지정.
-     * 역할이 지정되지 않은 사용자는 권한이 없어 로그인만 가능
+     * 권한은 CTMS 업무 역할(ROLE_ADMIN / PM / CRA / DM / VIEWER)에서만 나온다.
+     * portal 사용자의 역할은 portal 역할·직함으로 자동으로 정해지고(PortalRoleMapping), 관리자가 CTMS 에서 바꿀 수 있다.
+     * 역할이 없거나 VIEWER(볼 범위 미정, 2026-11-25)인 사용자는 어느 권한 목록에도 없어 로그인만 가능
      */
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {

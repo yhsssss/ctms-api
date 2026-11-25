@@ -2,6 +2,7 @@ package com.ctms.domain.user.service;
 
 import com.ctms.common.exception.BusinessException;
 import com.ctms.common.exception.ErrorCode;
+import com.ctms.domain.user.entity.Role;
 import com.ctms.domain.user.entity.User;
 import com.ctms.domain.user.repository.UserRepository;
 import com.ctms.infrastructure.portal.PortalUnavailableException;
@@ -35,12 +36,13 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final PortalUserProvider portalUserProvider;
+    private final RoleMappingService roleMappingService;
 
     /**
      * portal 을 먼저 확인한다 — portal 계정의 비밀번호·차단 여부·실패 횟수는 portal 이 원본.
      * <ul>
      *   <li>같은 IP 의 최근 실패가 많으면 portal 과 같은 규칙으로 차단</li>
-     *   <li>portal 통과 → CTMS 계정에 연결(없으면 생성)하고 이름·portal 역할·직함을 동기화</li>
+     *   <li>portal 통과 → CTMS 계정에 연결(없으면 생성)하고 이름·portal 역할·직함을 동기화, 자동 역할 다시 계산(DB role_mapping 표)</li>
      *   <li>portal 계정이 잠김 → 거부. 비밀번호 틀림 → portal 이 실패 횟수를 올리고 5회째에 잠근다</li>
      *   <li>portal 에 없거나 거부 → portal 에 연결되지 않은 로컬 계정만 CTMS 비밀번호로 확인.
      *       portal 계정은 여기서 끝 — portal 에서 바꾼 비밀번호·차단이 바로 반영되도록</li>
@@ -178,16 +180,22 @@ public class AuthService {
      * 연결하고, 그것도 없으면 새로 만든다. CTMS 업무 역할(role)은 건드리지 않음 — 관리자가 지정
      */
     private User linkPortalAccount(Optional<User> byEmail, PortalUser portalUser) {
+        Role autoRole = roleMappingService.current().map(portalUser.portalRole(), portalUser.jobTitle());
         Optional<User> linked = userRepository.findByPortalUserId(portalUser.portalUserId()).or(() -> byEmail);
         if (linked.isPresent()) {
             User user = linked.get();
+            Role before = user.getRole();
             user.linkPortal(portalUser.portalUserId(), portalUser.fullName(),
-                    portalUser.portalRole(), portalUser.jobTitle());
+                    portalUser.portalRole(), portalUser.jobTitle(), autoRole);
+            if (before != user.getRole()) {
+                log.info("CTMS role changed on portal login: {} {} -> {} (auto={}, override={})",
+                        user.getEmail(), before, user.getRole(), autoRole, user.getRoleOverride());
+            }
             return user;
         }
 
-        log.info("Provisioning CTMS account from portal: {} (portalUserId={})",
-                portalUser.email(), portalUser.portalUserId());
+        log.info("Provisioning CTMS account from portal: {} (portalUserId={}, role={})",
+                portalUser.email(), portalUser.portalUserId(), autoRole);
         return userRepository.save(User.builder()
                 .email(portalUser.email())
                 // portal 계정은 portal 로만 검증하므로 쓸 수 없는 값을 넣어 둔다 — 비밀번호 사본을 남기지 않음
@@ -196,7 +204,8 @@ public class AuthService {
                 .portalUserId(portalUser.portalUserId())
                 .portalRole(portalUser.portalRole())
                 .jobTitle(portalUser.jobTitle())
-                .role(null)          // CTMS 역할은 관리자가 지정
+                .autoRole(autoRole)  // portal 역할·직함으로 자동. 관리자가 CTMS 에서 바꾸면 그쪽이 우선
+                .role(autoRole)
                 .build());
     }
 }

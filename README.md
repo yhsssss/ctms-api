@@ -556,11 +556,44 @@ A user carries **two** roles:
 | | Owner | Values |
 |---|---|---|
 | `portal_role` | external portal | `Administrator` / `System Administrator` / `User` |
-| `role` (CTMS) | CTMS administrator | `ADMIN` / `PM` / `CRA` / `DM` — **nullable** |
+| `role` (CTMS) | see below | `ADMIN` / `PM` / `CRA` / `DM` / `VIEWER` — **nullable** |
 
-CTMS permissions come from `role` alone, which an administrator assigns by hand. `portal_role` is copied for
-display only — a portal administrator is not a CTMS administrator unless given `role = ADMIN`. A user whose
-CTMS role is unset can log in, read `GET /api/users/me` and change their password, and nothing else.
+CTMS permissions come from `role` alone. For portal users it is filled in automatically (2026-11-25), and an
+administrator can override it:
+
+| Column | Set by | Meaning |
+|---|---|---|
+| `auto_role` | each portal login | `role_mapping` result from portal role + job title. `NULL` for local accounts |
+| `role_override` | CTMS administrator (`PUT /api/admin/users/{id}`) | Wins over `auto_role`. Sending `role: null` clears it |
+| `role` | both of the above | `role_override` if set, else `auto_role` — the only column permission checks read |
+
+Mapping lives in the `role_mapping` table and is edited with SQL — no restart. CTMS reads it on every portal
+login (no cache), so a change applies from each user's next login. To apply it to everyone at once, call
+`POST /api/admin/role-mapping/recalculate` (ADMIN); it recomputes `auto_role` from the portal role and job title
+CTMS stored at each user's last login, and leaves `role_override` alone. `GET /api/admin/role-mapping` lists the rows.
+
+Rules: a `PORTAL_ROLE` row matching the portal role wins; otherwise a `JOB_TITLE` row matching the job title;
+otherwise `VIEWER`. Leading/trailing/repeated spaces and case are ignored. A row with an unknown `match_field` or
+role name is skipped with a warning in the log (login keeps working). Default rows (2026-11-25):
+
+| `match_field` | `match_value` | `role` |
+|---|---|---|
+| `PORTAL_ROLE` | System Administrator, Administrator | `ADMIN` |
+| `JOB_TITLE` | Project Manager, Project Associate, Project Assistant | `PM` |
+| `JOB_TITLE` | CRA, CRA I, CRA II, CRA III | `CRA` |
+| `JOB_TITLE` | Data Manager, Data Associate, Data Assistant, Data and STAT Manager, Data and STAT Associate | `DM` |
+
+```sql
+INSERT INTO role_mapping (match_field, match_value, role) VALUES ('JOB_TITLE', 'QA Manager', 'VIEWER');
+UPDATE role_mapping SET role = 'CRA' WHERE match_field = 'JOB_TITLE' AND match_value = 'Project Associate';
+DELETE FROM role_mapping WHERE match_field = 'JOB_TITLE' AND match_value = 'CRA I';
+```
+
+`VIEWER` has no permissions yet (what it may see is still to be decided), so it behaves like an unset role: the
+user can log in, read `GET /api/users/me` and change their password, and nothing else.
+
+> Requires `migrations/2026-11-25_user_role_mapping.sql` on existing databases. It keeps every role an
+> administrator already gave as `role_override`; users with no role get the mapping on their next login.
 
 ### Login (portal first)
 
@@ -580,7 +613,7 @@ by login ID, but CTMS takes an email, so CTMS finds the portal account by `user.
 case-insensitive; the one non-revoked match), then by login ID (`user.id`). If several active portal accounts
 share an email, email alone does not pick one.
 `first_name` + `last_name` are joined into `name`; `portal_user_id`, `portal_role` and `job_title` are synced
-on each login; the CTMS `role` is left for an administrator to fill in.
+on each login, and `auto_role` is recalculated (see the mapping above).
 
 > **Portal integration phase 1 (2026-11-24): CTMS only reads the portal DB.** Writing fail counts, locks,
 > `user_login_fail` rows and password changes is commented out (search `[portal 쓰기 보류 2026-11-24]`). CTMS
@@ -628,7 +661,7 @@ one; every other session is logged out. A wrong current password answers `400`, 
 
 ```
 POST /api/admin/users                        { "email", "password", "name", "role" }
-PUT  /api/admin/users/{userId}               { "name", "role" }
+PUT  /api/admin/users/{userId}               { "name", "role" }   # role = override; null → back to auto role
 POST /api/admin/users/{userId}/deactivate    # also logs the user out everywhere
 POST /api/admin/users/{userId}/activate
 GET  /api/admin/users?role=CRA               # role optional — all users, inactive included
@@ -637,8 +670,9 @@ GET  /api/users/me
 PUT  /api/users/me/password                  # any logged-in user — see above
 POST /api/users/me/signature                 # PM only, multipart/form-data
 ```
-> `role` must be one of `ADMIN` / `PM` / `CRA`; any other value is rejected with `400` listing the allowed
-> values. Email cannot be changed after creation — `PUT` takes `name` and `role` only. Inactive users cannot
+> `role` must be one of `ADMIN` / `PM` / `CRA` / `DM` / `VIEWER`; any other value is rejected with `400` listing the allowed
+> values. Email cannot be changed after creation — `PUT` takes `name` and `role` only. A `role` equal to the
+> current one changes nothing (so a name-only save does not pin the automatic role). Inactive users cannot
 > be added to a study or put in charge of a site; study member lists still show them, with `isActive: false`.
 
 ---

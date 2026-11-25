@@ -3,6 +3,7 @@
 확인하는 것: portal 계정 로그인(SELECT) — 이메일로 먼저 찾고 없으면 아이디로,
 portal 잠김·탈퇴·IP 차단 존중, 실패 문구에 남은 횟수 없음,
 portal 계정 비밀번호 변경 거부, CTMS 전용 계정은 그대로, 그리고 portal DB 가 한 글자도 바뀌지 않음.
+역할: portal 역할·직함 자동 매핑, 관리자 지정 우선·지우면 자동으로 (2026-11-25).
 
 준비·실행은 e2e/phase1/README.md.
 """
@@ -153,6 +154,67 @@ for t in threads: t.join()
 check("I 동시 로그인 5건 모두 200 (연결 1개로 차례로)", codes == [200] * 5, codes)
 open_conns = portal("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE USER='ctms_ro'")
 check("I 로그인이 끝나면 portal 연결이 남아 있지 않음", open_conns == "0", open_conns)
+
+# ── J 역할 자동 매핑 + 관리자 지정 (2026-11-25) ─────────────
+def roles(email):
+    return ctms(f"SELECT CONCAT_WS('|', IFNULL(role,'-'), IFNULL(auto_role,'-'), IFNULL(role_override,'-')) "
+                f"FROM user WHERE email='{email}'")
+
+
+check("J CRA 직함 → CRA (자동, 지정 없음)", roles("puser@test.com") == "CRA|CRA|-", roles("puser@test.com"))
+check("J 아이디 로그인 계정도 매핑 (jdoe CRA)", roles("JDoe@Test.com") == "CRA|CRA|-", roles("JDoe@Test.com"))
+for email, want in [("padmin@test.com", "ADMIN"), ("ppa@test.com", "PM"), ("pdm@test.com", "DM"), ("pview@test.com", "VIEWER")]:
+    r = login(email, "Portal#123")
+    check(f"J {email} 로그인 200", r[0] == 200, r)
+    check(f"J {email} → {want}", roles(email) == f"{want}|{want}|-", roles(email))
+
+pv = token_of(login("pview@test.com", "Portal#123"))
+me = call("GET", "/api/users/me", token=pv)
+check("J VIEWER /users/me 200, role VIEWER", me[0] == 200 and me[1]["data"]["role"] == "VIEWER", me)
+check("J VIEWER 는 아직 권한 없음 (대시보드 403)", call("GET", "/api/dashboard", token=pv)[0] == 403)
+
+adm = token_of(login("admin@ctms.com", "password"))
+puid = ctms("SELECT id FROM user WHERE email='puser@test.com'")
+r = call("PUT", f"/api/admin/users/{puid}", {"name": "Pat User", "role": "PM"}, token=adm)
+check("J 관리자가 CRA → PM 지정 200", r[0] == 200 and r[1]["data"]["role"] == "PM"
+      and r[1]["data"]["autoRole"] == "CRA" and r[1]["data"]["roleOverride"] == "PM", r)
+login("puser@test.com", "Portal#123")
+check("J 다음 로그인에도 지정 역할 유지", roles("puser@test.com") == "PM|CRA|PM", roles("puser@test.com"))
+r = call("PUT", f"/api/admin/users/{puid}", {"name": "Pat Renamed", "role": "PM"}, token=adm)
+check("J 이름만 저장해도 지정 그대로", r[0] == 200 and roles("puser@test.com") == "PM|CRA|PM", roles("puser@test.com"))
+r = call("PUT", f"/api/admin/users/{puid}", {"name": "Pat User", "role": None}, token=adm)
+check("J 지정 지우면 자동 역할(CRA)로", r[0] == 200 and roles("puser@test.com") == "CRA|CRA|-", roles("puser@test.com"))
+
+vid = ctms("SELECT id FROM user WHERE email='pview@test.com'")
+call("PUT", f"/api/admin/users/{vid}", {"name": "Vic Renamed", "role": "VIEWER"}, token=adm)
+check("J 지금 역할 그대로 보내면 지정으로 굳지 않음", roles("pview@test.com") == "VIEWER|VIEWER|-", roles("pview@test.com"))
+
+r = call("POST", "/api/admin/users", {"email": "local.dm@test.com", "password": "Local#Pass1", "name": "Local DM", "role": "DM"}, token=adm)
+check("J 로컬 계정 생성 → 지정 역할 DM", r[0] == 200 and roles("local.dm@test.com") == "DM|-|DM", roles("local.dm@test.com"))
+check("J 로컬 관리자(시드)는 그대로 ADMIN", roles("admin@ctms.com").startswith("ADMIN|"), roles("admin@ctms.com"))
+
+# ── K 매핑표(role_mapping) 를 SQL 로 고치면 재시작 없이 적용 ──
+r = call("GET", "/api/admin/role-mapping", token=adm)
+check("K 매핑표 조회 14줄", r[0] == 200 and len(r[1]["data"]) == 14, r)
+ctms("INSERT INTO role_mapping (match_field, match_value, role) VALUES ('JOB_TITLE', 'Regulatory Associate', 'CRA')")
+login("pview@test.com", "Portal#123")
+check("K 표에 줄 추가 → 다음 로그인에 바로 CRA", roles("pview@test.com") == "CRA|CRA|-", roles("pview@test.com"))
+ctms("UPDATE role_mapping SET role = 'DM' WHERE match_value = 'Regulatory Associate'")
+r = call("POST", "/api/admin/role-mapping/recalculate", token=adm)
+check("K 다시 계산 → 로그인 없이 DM", r[0] == 200 and r[1]["data"]["changed"] >= 1
+      and roles("pview@test.com") == "DM|DM|-", (r, roles("pview@test.com")))
+call("PUT", f"/api/admin/users/{puid}", {"name": "Pat User", "role": "ADMIN"}, token=adm)
+ctms("INSERT INTO role_mapping (match_field, match_value, role) VALUES ('JOB_TITLE', 'CRA ', 'DM') "
+     "ON DUPLICATE KEY UPDATE role = 'DM'")
+call("POST", "/api/admin/role-mapping/recalculate", token=adm)
+check("K 다시 계산해도 관리자 지정은 그대로", roles("puser@test.com") == "ADMIN|DM|ADMIN", roles("puser@test.com"))
+ctms("UPDATE role_mapping SET role = 'CRA' WHERE match_field = 'JOB_TITLE' AND match_value = 'CRA'")
+ctms("INSERT INTO role_mapping (match_field, match_value, role) VALUES ('JOB_TITLE', 'Project Assistant ', 'BOSS') "
+     "ON DUPLICATE KEY UPDATE role = 'BOSS'")
+r = login("ppa@test.com", "Portal#123")
+check("K 잘못된 줄(없는 역할)은 건너뛰고 로그인은 됨 → VIEWER", r[0] == 200 and roles("ppa@test.com") == "VIEWER|VIEWER|-",
+      (r[0], roles("ppa@test.com")))
+check("K 매핑표 조회는 ADMIN 만", call("GET", "/api/admin/role-mapping", token=pv)[0] == 403)
 
 # ── G portal DB 는 그대로 ─────────────────────────────────
 after = portal_snapshot()

@@ -46,7 +46,11 @@ INSERT INTO user (idx, id, password, first_name, last_name, email, role, job_tit
  -- 이메일로 찾았는데 탈퇴뿐 → 탈퇴
  (113, 'gone',              MD5('Portal#123'), 'Gus',  'Gone',    'gone@test.com',     'Staff',         'CRA', 'N', 'Y', 0),
  -- 이메일로 찾았는데 잠김 → 잠김
- (114, 'jlock',             MD5('Portal#123'), 'Jay',  'Lock',    'jlock@test.com',    'Staff',         'CRA', 'Y', 'N', 5);
+ (114, 'jlock',             MD5('Portal#123'), 'Jay',  'Lock',    'jlock@test.com',    'Staff',         'CRA', 'Y', 'N', 5),
+ -- 역할 자동 매핑 (2026-11-25): 직함 → PM / DM(공백·대소문자 섞임) / 해당 없음 → VIEWER
+ (115, 'ppa',               MD5('Portal#123'), 'Pia',  'Assist',  'ppa@test.com',      'User',          'Project Assistant',          'N', 'N', 0),
+ (116, 'pdm',               MD5('Portal#123'), 'Dan',  'Data',    'pdm@test.com',      'User',          ' data and  STAT manager ',   'N', 'N', 0),
+ (117, 'pview',             MD5('Portal#123'), 'Vic',  'Viewer',  'pview@test.com',    'User',          'Regulatory Associate',       'N', 'N', 0);
 
 -- portal 화면에서 쌓인 실패 11건 (같은 IP, 방금) → 한도 10 초과
 INSERT INTO user_login_fail (id, ip, fail_datetime)

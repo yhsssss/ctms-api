@@ -25,10 +25,23 @@ public class User extends BaseEntity {
     @Column(nullable = false, length = 100)
     private String name;
 
-    /** CTMS 업무 역할. portal 에서 넘어온 직후에는 비어 있고 관리자가 지정 */
+    /**
+     * 실제 권한에 쓰는 CTMS 역할 = 관리자 지정(roleOverride)이 있으면 그것, 없으면 자동(autoRole).
+     * 둘 중 하나가 바뀔 때 함께 맞춘다 — 권한 확인·배정 목록은 이 칸만 본다
+     */
     @Enumerated(EnumType.STRING)
     @Column(length = 10)
     private Role role;
+
+    /** portal 역할·직함으로 정해지는 역할 ({@code PortalRoleMapping}). 로그인 때마다 다시 계산. 로컬 계정은 null */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "auto_role", length = 10)
+    private Role autoRole;
+
+    /** CTMS 관리자가 지정한 역할. 있으면 자동 역할보다 우선, 지우면(null) 자동 역할로 돌아간다 */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role_override", length = 10)
+    private Role roleOverride;
 
     /** portal 사용자 ID. 자체 생성 계정은 null */
     @Column(name = "portal_user_id", unique = true)
@@ -56,17 +69,35 @@ public class User extends BaseEntity {
     @Column(name = "token_version", nullable = false)
     private int tokenVersion = 0;
 
+    /**
+     * 관리자 수정. 받은 역할이 지금 역할과 같으면 지정 여부를 건드리지 않는다 — 이름만 고친 저장이
+     * 자동 역할을 지정 역할로 굳히지 않게. 다르면 관리자 지정으로 두고, null 이면 지정을 지워 자동 역할로 돌린다
+     */
     public void updateProfile(String name, Role role) {
         this.name = name;
-        this.role = role;   // null = 역할 미지정
+        if (role != this.role) {
+            this.roleOverride = role;
+            applyEffectiveRole();
+        }
     }
 
     /** portal 로그인 성공 시마다 호출 — 로컬 계정이면 이때 portal 계정에 연결된다 */
-    public void linkPortal(Long portalUserId, String name, String portalRole, String jobTitle) {
+    public void linkPortal(Long portalUserId, String name, String portalRole, String jobTitle, Role autoRole) {
         this.portalUserId = portalUserId;
         this.name = name;
         this.portalRole = portalRole;
         this.jobTitle = jobTitle;
+        updateAutoRole(autoRole);
+    }
+
+    /** 자동 역할만 다시 맞춘다 — 로그인 때, 또는 매핑표를 고친 뒤 일괄 재계산 때. 관리자 지정이 있으면 실제 역할은 그대로 */
+    public void updateAutoRole(Role autoRole) {
+        this.autoRole = autoRole;
+        applyEffectiveRole();
+    }
+
+    private void applyEffectiveRole() {
+        this.role = roleOverride != null ? roleOverride : autoRole;
     }
 
     public void updatePassword(String encodedPassword) {

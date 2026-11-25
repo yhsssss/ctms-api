@@ -6,7 +6,9 @@ CREATE TABLE `user` (
     `name`             VARCHAR(100)    NOT NULL                      COMMENT '사용자명',
     `email`            VARCHAR(255)    NOT NULL                      COMMENT '이메일 (로그인 ID)',
     `password_hash`    VARCHAR(255)    NOT NULL                      COMMENT '비밀번호 해시',
-    `role`             VARCHAR(10)     NULL                          COMMENT 'CTMS 업무 역할 ADMIN / PM / CRA / DM. 관리자가 직접 지정하며 미지정 가능',
+    `role`             VARCHAR(10)     NULL                          COMMENT '실제 권한에 쓰는 CTMS 역할 ADMIN / PM / CRA / DM / VIEWER = role_override 가 있으면 그것, 없으면 auto_role',
+    `auto_role`        VARCHAR(10)     NULL                          COMMENT 'portal 역할·직함으로 자동 계산한 역할 (로그인 때마다). 로컬 계정은 NULL',
+    `role_override`    VARCHAR(10)     NULL                          COMMENT 'CTMS 관리자가 지정한 역할. 있으면 auto_role 보다 우선',
     `portal_user_id`   BIGINT          NULL                          COMMENT 'portal 사용자 ID (대조용)',
     `portal_role`      VARCHAR(50)     NULL                          COMMENT 'portal 역할 Administrator / System Administrator / User',
     `job_title`        VARCHAR(100)    NULL                          COMMENT '직함 (portal)',
@@ -348,5 +350,33 @@ CREATE TABLE `question_bank_field` (
     KEY `ix_qbf_bank` (`bank_id`, `order_index`),
     CONSTRAINT `fk_qbf_bank` FOREIGN KEY (`bank_id`) REFERENCES `question_bank` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='질문 뱅크 입력칸. 아무도 참조하지 않으므로 수정은 통째 교체 (소프트 삭제 없음)';
+
+CREATE TABLE `role_mapping` (
+    `id`           BIGINT       NOT NULL AUTO_INCREMENT                  COMMENT 'PK',
+    `match_field`  VARCHAR(20)  NOT NULL                                 COMMENT 'PORTAL_ROLE (portal user.role) / JOB_TITLE (portal user.job_title). PORTAL_ROLE 을 먼저 본다',
+    `match_value`  VARCHAR(100) NOT NULL                                 COMMENT '비교할 값 — 앞뒤 공백·여러 칸 공백·대소문자 무시',
+    `role`         VARCHAR(10)  NOT NULL                                 COMMENT '맞으면 줄 CTMS 역할 ADMIN / PM / CRA / DM / VIEWER. 어디에도 안 맞으면 VIEWER',
+    `create_dttm`  DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6)    COMMENT '생성일시',
+    `update_dttm`  DATETIME(6)  NULL     ON UPDATE CURRENT_TIMESTAMP(6)  COMMENT '수정일시',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_role_mapping` (`match_field`, `match_value`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='portal 역할·직함 → CTMS 자동 역할. SQL 로 직접 고치고, 다음 로그인(또는 POST /api/admin/role-mapping/recalculate)부터 적용';
+
+INSERT INTO `role_mapping` (`match_field`, `match_value`, `role`) VALUES
+  ('PORTAL_ROLE', 'System Administrator',    'ADMIN'),
+  ('PORTAL_ROLE', 'Administrator',           'ADMIN'),
+  ('JOB_TITLE',   'Project Manager',         'PM'),
+  ('JOB_TITLE',   'Project Associate',       'PM'),
+  ('JOB_TITLE',   'Project Assistant',       'PM'),
+  ('JOB_TITLE',   'CRA',                     'CRA'),
+  ('JOB_TITLE',   'CRA I',                   'CRA'),
+  ('JOB_TITLE',   'CRA II',                  'CRA'),
+  ('JOB_TITLE',   'CRA III',                 'CRA'),
+  ('JOB_TITLE',   'Data Manager',            'DM'),
+  ('JOB_TITLE',   'Data Associate',          'DM'),
+  ('JOB_TITLE',   'Data Assistant',          'DM'),
+  ('JOB_TITLE',   'Data and STAT Manager',   'DM'),
+  ('JOB_TITLE',   'Data and STAT Associate', 'DM');
 
 SET FOREIGN_KEY_CHECKS = 1;
