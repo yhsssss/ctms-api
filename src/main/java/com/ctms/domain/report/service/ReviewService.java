@@ -11,7 +11,9 @@ import com.ctms.domain.report.repository.ReportAttendeeRepository;
 import com.ctms.domain.report.repository.ReportRepository;
 import com.ctms.domain.template.entity.AnswerType;
 import com.ctms.domain.template.entity.ReportTemplate;
+import com.ctms.domain.template.entity.TemplateQuestion;
 import com.ctms.domain.template.entity.TemplateQuestionField;
+import com.ctms.domain.template.entity.TemplateSection;
 import com.ctms.domain.template.service.TemplateService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -34,6 +36,8 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
+import java.util.HashMap;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -64,6 +68,7 @@ public class ReviewService {
     private final ReportActionItemRepository actionItemRepository;
     private final ObjectMapper objectMapper;
     private final ReportService reportService;
+    private final TemplateService templateService;
 
     /** 문서 표기 — API 는 ISO 지만 사람이 읽는 문서는 MM/DD/YYYY */
     private static final DateTimeFormatter US_DATE = DateTimeFormatter.ofPattern("MM/dd/yyyy");
@@ -181,7 +186,7 @@ public class ReviewService {
               .watermark span { font-size: 28px; letter-spacing: 4px; }
               .org { margin: 4px 0 2px; font-weight: bold; }
               th { background: #595959; color: #fff; font-size: 11px; }
-              .no { width: 6%; text-align: center; }
+              .no { width: 8%; text-align: center; }
               .resp { width: 18%; }
               .qtext { margin: 0; }
               .narr { margin: 6px 0 0; font-style: italic; color: #1f4e9c; }
@@ -238,7 +243,7 @@ public class ReviewService {
         b.append("</table>");
 
         // ── 질문과 답변
-        appendAnswers(b, report.getId());
+        appendAnswers(b, report);
         appendAdditionalComments(b, report);
         appendActionItems(b, report.getId());
 
@@ -435,8 +440,8 @@ public class ReviewService {
      * 표는 No / Question / Response 3열 고정. 질문 하나에 입력칸이 여러 개일 수 있으므로
      * 열을 늘리는 대신 긴 서술(TEXTAREA)은 질문 아래에 깔고 나머지는 Response 칸에 쌓음.
      */
-    private void appendAnswers(StringBuilder b, Long reportId) {
-        var answers = answerRepository.findByReportIdWithSection(reportId);
+    private void appendAnswers(StringBuilder b, Report report) {
+        var answers = answerRepository.findByReportIdWithSection(report.getId());
         if (answers.isEmpty()) return;
 
         b.append("<h2>Items Reviewed and Discussed</h2>");
@@ -446,22 +451,26 @@ public class ReviewService {
                 .collect(Collectors.groupingBy(a -> a.getField().getQuestion().getId(),
                         LinkedHashMap::new, Collectors.toList()));
 
-        String currentSection = null;
+        Numbering numbering = numbering(report);
+        Long currentSectionId = null;
         boolean tableOpen = false;
-        int no = 1;   // 섹션이 바뀌어도 번호는 이어짐
 
         for (var entry : byQuestion.entrySet()) {
             var rows = entry.getValue();
             var question = rows.get(0).getField().getQuestion();
-            String sectionTitle = question.getSection() != null
-                    ? question.getSection().getSectionTitle() : "";
+            var section = question.getSection();
+            Long sectionId = section != null ? section.getId() : null;
 
-            if (!sectionTitle.equals(currentSection)) {
+            if (!tableOpen || !Objects.equals(sectionId, currentSectionId)) {
                 if (tableOpen) b.append("</table>");
-                if (!sectionTitle.isBlank()) b.append("<h3>").append(esc(sectionTitle)).append("</h3>");
+                if (section != null && section.getSectionTitle() != null && !section.getSectionTitle().isBlank()) {
+                    String secNo = numbering.sections().get(sectionId);
+                    b.append("<h3>").append(secNo != null ? secNo + ". " : "")
+                     .append(esc(section.getSectionTitle())).append("</h3>");
+                }
                 b.append("<table><tr><th class=\"no\">No</th><th>Question</th>")
                  .append("<th class=\"resp\">Response</th></tr>");
-                currentSection = sectionTitle;
+                currentSectionId = sectionId;
                 tableOpen = true;
             }
 
@@ -491,7 +500,8 @@ public class ReviewService {
                 }
             }
 
-            b.append("<tr><td class=\"no\">").append(no++).append("</td>")
+            b.append("<tr><td class=\"no\">").append(numbering.questions().getOrDefault(question.getId(), ""))
+             .append("</td>")
              .append("<td><p class=\"qtext\">").append(esc(question.getLabel())).append("</p>")
              .append(narrative).append("</td>")
              .append("<td class=\"resp\">")
@@ -499,6 +509,39 @@ public class ReviewService {
              .append("</td></tr>");
         }
         if (tableOpen) b.append("</table>");
+    }
+
+    /** 섹션 id → "1", 질문 id → "1.1". 섹션 밖 질문은 "1", "2" … */
+    private record Numbering(Map<Long, String> sections, Map<Long, String> questions) {}
+
+    /**
+     * 작성 화면과 같은 번호 — 섹션은 템플릿 순서대로 1, 2 …, 질문은 섹션 안에서 1.1, 1.2 ….
+     * 답한 질문만 싣지만 번호는 템플릿 기준이라 비워 둔 질문이 있어도 화면과 어긋나지 않음
+     */
+    private Numbering numbering(Report report) {
+        Map<Long, String> sections = new HashMap<>();
+        Map<Long, String> questions = new HashMap<>();
+        ReportTemplate template = report.getTemplate();
+        if (template == null) return new Numbering(sections, questions);
+
+        List<TemplateSection> sectionList = templateService.getSections(template.getId());
+        List<TemplateQuestion> questionList = templateService.getQuestions(template.getId());
+        for (int i = 0; i < sectionList.size(); i++) {
+            Long sectionId = sectionList.get(i).getId();
+            String secNo = String.valueOf(i + 1);
+            sections.put(sectionId, secNo);
+            int j = 1;
+            for (TemplateQuestion q : questionList) {
+                if (q.getSection() != null && sectionId.equals(q.getSection().getId())) {
+                    questions.put(q.getId(), secNo + "." + j++);
+                }
+            }
+        }
+        int j = 1;
+        for (TemplateQuestion q : questionList) {
+            if (q.getSection() == null) questions.put(q.getId(), String.valueOf(j++));
+        }
+        return new Numbering(sections, questions);
     }
 
     /** 보고서 말미의 자유 코멘트. 조치 항목과 마찬가지로 비어 있으면 섹션 자체를 싣지 않음 */

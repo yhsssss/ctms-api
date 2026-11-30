@@ -46,11 +46,11 @@ public class ReportService {
 
     /**
      * 스터디 + 사이트당 1건만 존재할 수 있는 리포트 타입.
-     * PSV(사전 실사)와 SIV(개시 방문)는 사이트 생애주기에 한 번뿐인 방문이라 반복되지 않음.
-     * IMV(정기 모니터링)와 COV(종료 방문)는 제한하지 않음 — IMV는 스터디 기간 내내 반복됨.
+     * PSV(사전 실사) · SIV(개시 방문) · COV(종료 방문)는 사이트 생애주기에 한 번뿐인 방문이라 반복되지 않음.
+     * IMV(정기 모니터링)만 스터디 기간 내내 반복됨 — 단 COV 를 만든 사이트에는 IMV 를 더 만들 수 없음.
      * reportType이 아직 enum이 아니라 문자열이라 여기서 문자열 집합으로 둠.
      */
-    private static final Set<String> SINGLE_PER_SITE_TYPES = Set.of("PSV", "SIV");
+    private static final Set<String> SINGLE_PER_SITE_TYPES = Set.of("PSV", "SIV", "COV");
 
     private final ReportRepository reportRepository;
     private final ReportAnswerRepository answerRepository;
@@ -111,6 +111,10 @@ public class ReportService {
         if (SINGLE_PER_SITE_TYPES.contains(reportType)
                 && reportRepository.existsByStudyIdAndSiteIdAndReportType(studyId, siteId, reportType)) {
             throw new BusinessException(ErrorCode.REPORT_ALREADY_EXISTS);
+        }
+        if ("IMV".equals(reportType)
+                && reportRepository.existsByStudyIdAndSiteIdAndReportType(studyId, siteId, "COV")) {
+            throw new BusinessException(ErrorCode.REPORT_SITE_CLOSED_OUT);
         }
 
         int nextVersion = reportRepository.findMaxVersionNo(studyId, siteId, reportType).orElse(0) + 1;
@@ -447,13 +451,24 @@ public class ReportService {
     }
 
     /**
-     * 기존 리포트에 대한 쓰기 권한 확인
+     * 기존 리포트에 대한 쓰기 권한 확인 (저장 · 제출 · 철회 · 삭제 · 첨부).
+     * <ul>
+     *   <li>ADMIN — 제한 없음 (담당 CRA 대신 작성)</li>
+     *   <li>PM — 리뷰 중(IN_REVIEW)인 리포트를 고칠 때만. 작성 · 제출 · 철회 · 삭제는 CRA 의 일</li>
+     *   <li>CRA — 담당 사이트의 리포트만</li>
+     * </ul>
      */
     private User requireWriteAccess(Report report, Long actorId) {
         User actor = userRepository.findById(actorId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-        // ADMIN/PM 만 무제한. 역할 미지정 사용자가 통과하지 않도록 명시적으로 확인한다
-        if (actor.getRole() == Role.ADMIN || actor.getRole() == Role.PM) {
+        // 역할 미지정 사용자가 통과하지 않도록 명시적으로 확인한다
+        if (actor.getRole() == Role.ADMIN) {
+            return actor;
+        }
+        if (actor.getRole() == Role.PM) {
+            if (report.getStatus() != ReportStatus.IN_REVIEW) {
+                throw new BusinessException(ErrorCode.REPORT_AUTHOR_ONLY);
+            }
             return actor;
         }
         User assignedCra = requireAssignedCra(report.getStudy().getId(), report.getSite().getId());

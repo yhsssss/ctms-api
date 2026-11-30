@@ -185,9 +185,13 @@ def Q(key, text, *fields):
     return (key, text, fields or STD)
 
 
+# 상태마다 인원 수(NUMBER) 바로 뒤에 그 상태의 detail(TEXT) — 순서는 status_counts 와 같아야 함
+SUBJECT_STATUSES = ['Screened', 'In-screening', 'Screen Failed', 'Enrolled', 'Ongoing', 'Completed',
+                    'Early Terminated']
 SUBJECT_STATUS = Q('subject_status', 'Subject status at the time of the visit',
-                   NUM('Screened'), NUM('Screen Failed'), NUM('Enrolled'), NUM('Ongoing'),
-                   NUM('Completed'), NUM('Early Terminated'), TAL('Comments'))
+                   *[f for st in SUBJECT_STATUSES
+                     for f in (NUM(st), ('TEXT', f'{st} - Details', None, False))],
+                   TAL('Comments'))
 
 
 def psv_sections(healthy):
@@ -681,8 +685,16 @@ def approved_flow(cra, pm, created, submitted, review, approved):
             ('REVIEW_STARTED', review, pm, None), ('APPROVED', approved, pm, None)]
 
 
-def status_counts(screened, sf, enrolled, ongoing, completed, et, comment=None):
-    return (screened, sf, enrolled, ongoing, completed, et, comment)
+def status_counts(screened, sf, enrolled, ongoing, completed, et, comment=None,
+                  in_screening=0, details=None):
+    """details: {'Screen Failed': '...'} 처럼 SUBJECT_STATUSES 의 이름으로"""
+    counts = dict(zip(SUBJECT_STATUSES, (screened, in_screening, sf, enrolled, ongoing, completed, et)))
+    details = details or {}
+    assert set(details) <= set(SUBJECT_STATUSES), details
+    out = []
+    for st in SUBJECT_STATUSES:
+        out += [counts[st], details.get(st)]
+    return (*out, comment)
 
 
 # ── Reports ──────────────────────────────────────────────────────────────────────
@@ -1223,7 +1235,9 @@ report(
     attendees=attendees(3, ['Gregory Hale', 'Megan Ostrowski'], ['Emily Jang']),
     only=['subject_status', 'imv_plan', 'imv_recruit', 'imv_retention', 'imv_new_icf', 'imv_icf_ok', 'imv_source'],
     answers={
-        'subject_status': status_counts(6, 2, 4, 4, 0, 0, '03-006 screened on 8 Sep 2026 and dosed on 22 Sep 2026.'),
+        'subject_status': status_counts(7, 2, 4, 4, 0, 0, None, in_screening=1, details={
+            'In-screening': '03-007 signed ICF on 29 Sep 2026; screening assessments are in progress.',
+            'Enrolled': '03-006 screened on 8 Sep 2026 and dosed on 22 Sep 2026.'}),
         'imv_recruit': ('N', 'One subject (03-006) was screened and enrolled since the last visit; recruitment is '
                              'still below target.'),
         'imv_new_icf': ('Y', '03-006 signed the ICF (revised 12 May 2026) on 8 Sep 2026.'),
@@ -1283,7 +1297,8 @@ report(
     study=2, site=4, type='IMV', template='B_IMV2', visit_type='ON_SITE', visit_date='2026-09-10',
     attendees=attendees(4, ['Catherine Doyle', 'Ryan Fitzgerald'], ['Kevin Moon']),
     answers={
-        'subject_status': status_counts(3, 1, 2, 2, 0, 0, '04-001 screen-failed (Exc #4, prior anti-VEGF within 90 days).'),
+        'subject_status': status_counts(3, 1, 2, 2, 0, 0,
+            details={'Screen Failed': '04-001 screen-failed (Exc #4, prior anti-VEGF within 90 days).'}),
         'imv_plan': ('Y', 'First IMV, conducted within four weeks of the first dosing.'),
         'imv_recruit': ('N', 'Three subjects screened since activation, below the 4 per month projected at the PSV.'),
         'imv_new_icf': ('Y', '04-001, 04-002, and 04-003 signed ICF v2.0.'),
@@ -1489,7 +1504,8 @@ report(
     study=3, site=5, type='IMV', template='C_IMV', visit_type='ON_SITE', visit_date='2025-06-17',
     attendees=attendees(5, ['Victor Lang', 'Jessica Poole'], ['Sarah Baek']),
     answers={
-        'subject_status': status_counts(5, 2, 3, 3, 0, 0, '05-002 and 05-004 screen-failed (Inc #8).'),
+        'subject_status': status_counts(5, 2, 3, 3, 0, 0,
+            details={'Screen Failed': '05-002 and 05-004 screen-failed (Inc #8).'}),
         'imv_new_icf': ('Y', '05-001 to 05-005 signed ICF v1.0.'),
         'imv_pd': ('Y', '05-003: Day 8 TEWL measured after only a 10-minute acclimatization (15 required). Reported on '
                         'the PD log.'),
@@ -1640,7 +1656,8 @@ report(
     study=3, site=6, type='IMV', template='C_IMV', visit_type='ON_SITE', visit_date='2025-07-22',
     attendees=attendees(6, ['Amelia Ward', 'Carlos Mendes'], ['Jason Lim']),
     answers={
-        'subject_status': status_counts(4, 1, 3, 3, 0, 0, '06-002 screen-failed (Inc #8).'),
+        'subject_status': status_counts(4, 1, 3, 3, 0, 0,
+            details={'Screen Failed': '06-002 screen-failed (Inc #8).'}),
         'imv_new_icf': ('Y', '06-001 to 06-004 signed ICF v1.0.'),
         'imv_queries': ('Y', 'Seven queries on EASI sub-scores; the site will resolve them within 5 business days.'),
         'imv_ip_acc': ('N/A', 'IP accountability is reviewed by the KCRN unblinded monitor.'),
@@ -1656,7 +1673,8 @@ report(
     study=3, site=6, type='IMV', template='C_IMV', visit_type='ON_SITE', visit_date='2026-02-10',
     attendees=attendees(6, ['Amelia Ward', 'Carlos Mendes'], ['Jason Lim']),
     answers={
-        'subject_status': status_counts(7, 2, 5, 1, 4, 0, '06-002 and 06-006 screen-failed (Inc #8).'),
+        'subject_status': status_counts(7, 2, 5, 1, 4, 0,
+            details={'Screen Failed': '06-002 and 06-006 screen-failed (Inc #8).'}),
         'imv_new_icf': ('Y', '06-005 to 06-007 signed ICF v1.1.'),
         'imv_safety_review': ('Y', 'Four mild AEs (injection-site pruritus ×3, upper respiratory infection) were '
                                    'verified; all resolved.'),

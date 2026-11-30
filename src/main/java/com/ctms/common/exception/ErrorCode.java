@@ -72,7 +72,8 @@ public enum ErrorCode {
 
     // Report
     REPORT_NOT_FOUND(HttpStatus.NOT_FOUND, "Report not found"),
-    REPORT_ALREADY_EXISTS(HttpStatus.CONFLICT, "A report of this type already exists for this site. PSV and SIV are limited to one per site in a study."),
+    REPORT_ALREADY_EXISTS(HttpStatus.CONFLICT, "A report of this type already exists for this site. PSV, SIV and COV are limited to one per site in a study."),
+    REPORT_SITE_CLOSED_OUT(HttpStatus.CONFLICT, "This site already has a COV report, so no further IMV reports can be created."),
     REPORT_STATUS_INVALID(HttpStatus.BAD_REQUEST, "This action is not allowed in the current report status"),
     REPORT_NOT_APPROVED(HttpStatus.BAD_REQUEST, "Only approved reports can be downloaded as PDF"),
     VISIT_DATE_RANGE_INVALID(HttpStatus.BAD_REQUEST, "Visit end date cannot be earlier than the start date"),
@@ -80,6 +81,7 @@ public enum ErrorCode {
     REPORT_TEMPLATE_REQUIRED(HttpStatus.CONFLICT, "This study has no active template for this report type. Create one first."),
     NOT_ASSIGNED_CRA(HttpStatus.FORBIDDEN, "Only the CRA assigned to this site can write this report"),
     REPORT_CREATE_CRA_ONLY(HttpStatus.FORBIDDEN, "Reports are written by the assigned CRA. A PM reviews them once submitted."),
+    REPORT_AUTHOR_ONLY(HttpStatus.FORBIDDEN, "Only the assigned CRA can edit, submit, withdraw or delete this report. A PM can edit it once the review has started."),
     ANSWER_VALUE_INVALID(HttpStatus.BAD_REQUEST, "Answer value does not match the field's answer type"),
     REQUIRED_ANSWER_MISSING(HttpStatus.BAD_REQUEST, "Cannot submit: some required questions are unanswered"),
     REPORT_LOCKED_FOR_REVIEW(HttpStatus.CONFLICT, "This report is under review. Withdraw the submission to edit it."),
