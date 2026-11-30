@@ -93,8 +93,9 @@ public class UserController {
         return ApiResponse.ok(new TokenResponse(token));
     }
 
+    /** 리포트 PDF 서명 — 작성한 CRA(Prepared by)와 승인한 PD(Approved by) */
     @PostMapping(value = "/users/me/signature", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasRole('PM')")
+    @PreAuthorize("hasAnyRole('PM', 'CRA')")
     public ApiResponse<Void> uploadSignature(@AuthenticationPrincipal UserPrincipal principal,
                                              @RequestParam MultipartFile file) {
         userService.uploadSignature(principal.getId(), file);

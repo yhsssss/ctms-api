@@ -87,6 +87,17 @@ public enum ErrorCode {
     REPORT_LOCKED_FOR_REVIEW(HttpStatus.CONFLICT, "This report is under review. Withdraw the submission to edit it."),
     CHANGE_REASON_REQUIRED(HttpStatus.BAD_REQUEST, "A reason is required when editing a report that is under review"),
     REVISION_COMMENT_REQUIRED(HttpStatus.BAD_REQUEST, "Explain what needs to be revised before sending the report back"),
+    REPORT_EDIT_CONFLICT(HttpStatus.CONFLICT, "Someone else saved this report while you were editing. Reload it and apply your changes again."),
+
+    // Review workflow — CRA → PM/PA → PD
+    REVIEW_NOT_STUDY_PM(HttpStatus.FORBIDDEN, "Only PMs who are members of this study can review its reports"),
+    REVIEW_PD_NOT_FIRST_REVIEWER(HttpStatus.FORBIDDEN, "The study PD reviews reports after a PM, so the PD cannot start the first review"),
+    REVIEW_ASSIGNED_TO_OTHER(HttpStatus.CONFLICT, "Another PM is assigned to this review. Use Take over if you need to review it instead."),
+    REVIEW_NOT_ASSIGNED_TO_YOU(HttpStatus.FORBIDDEN, "Only the PM assigned to this review can do this"),
+    REVIEW_ALREADY_YOURS(HttpStatus.CONFLICT, "You are already assigned to this review"),
+    REVIEW_PD_ONLY(HttpStatus.FORBIDDEN, "Only the PD of this study can do this at the PD review stage"),
+    STUDY_PD_NOT_ASSIGNED(HttpStatus.CONFLICT, "This study has no PD yet. Assign one in Team Members before sending reports to the PD."),
+    PD_MUST_BE_PM_MEMBER(HttpStatus.BAD_REQUEST, "The PD must be a PM member of this study"),
 
     // Action item
     ACTION_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "Action item not found"),

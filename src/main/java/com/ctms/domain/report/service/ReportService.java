@@ -12,6 +12,7 @@ import com.ctms.domain.site.repository.SiteRepository;
 import com.ctms.domain.site.service.SiteActionItemService;
 import com.ctms.domain.study.entity.Study;
 import com.ctms.domain.study.repository.StudyRepository;
+import com.ctms.domain.study.entity.StudyMember;
 import com.ctms.domain.study.entity.StudySite;
 import com.ctms.domain.study.repository.StudyMemberRepository;
 import com.ctms.domain.study.repository.StudySiteRepository;
@@ -137,7 +138,7 @@ public class ReportService {
                             String visitLocation, String additionalComments, Long coMonitorId,
                             List<AnswerInput> answers, List<AttendeeInput> attendees,
                             List<ActionItemInput> actionItems,
-                            String changeReason, Long actorId) {
+                            String changeReason, Integer editVersion, Long actorId) {
         Report report = getById(reportId);
         User actor = requireWriteAccess(report, actorId);
         boolean underReview = requireEditableBy(report, actor);
@@ -148,6 +149,8 @@ public class ReportService {
         if (visitEndDate != null && visitDate != null && visitEndDate.isBefore(visitDate)) {
             throw new BusinessException(ErrorCode.VISIT_DATE_RANGE_INVALID);
         }
+        // 화면을 연 뒤 다른 사람이 저장했으면 거부 — 답변·참석자·조치 항목을 통째로 덮어쓰는 저장이라
+        report.checkAndBumpEditVersion(editVersion);
         User coMonitor = coMonitorId != null
                 ? userRepository.findById(coMonitorId).orElse(null) : null;
         report.updateDraft(visitDate, visitEndDate, visitType, visitLocation,
@@ -164,10 +167,11 @@ public class ReportService {
     }
 
     /**
-     * 상태별 편집 권한.
+     * 상태별 편집 권한. 누가(담당 PM · PD) 인지는 requireWriteAccess 가 먼저 거름.
      * <ul>
-     *   <li>DRAFT / REVISION_REQUESTED — 담당 CRA와 PM·ADMIN</li>
-     *   <li>SUBMITTED / IN_REVIEW — PM·ADMIN 만. CRA는 제출을 취소해야 고칠 수 있다</li>
+     *   <li>DRAFT / REVISION_REQUESTED — 담당 CRA와 ADMIN</li>
+     *   <li>IN_REVIEW / PD_REVIEW — 그 단계의 리뷰어(담당 PM · PD)와 ADMIN. CRA는 제출을 취소해야 고칠 수 있다</li>
+     *   <li>SUBMITTED — 아무도 못 고친다. PM이 고치려면 먼저 리뷰에 착수해야 한다</li>
      *   <li>APPROVED — 아무도 못 고친다 (엔티티에서 막는다)</li>
      * </ul>
      * @return 리뷰 중인 리포트를 고치는 중이면 true (이력과 변경 사유가 필요한 경우)
@@ -177,13 +181,15 @@ public class ReportService {
         if (status == ReportStatus.DRAFT || status == ReportStatus.REVISION_REQUESTED) {
             return false;   // 작성 구간 — requireWriteAccess 로 충분하다
         }
-        // 제출됐지만 아직 아무도 리뷰를 시작하지 않은 상태에서는 누구도 고칠 수 없다.
-        // PM이 고치려면 먼저 리뷰에 착수해야 한다 (SUBMITTED → IN_REVIEW).
-        if (status != ReportStatus.IN_REVIEW
+        if (!isUnderReview(status)
                 || (actor.getRole() != Role.PM && actor.getRole() != Role.ADMIN)) {
             throw new BusinessException(ErrorCode.REPORT_LOCKED_FOR_REVIEW);
         }
         return true;
+    }
+
+    private static boolean isUnderReview(ReportStatus status) {
+        return status == ReportStatus.IN_REVIEW || status == ReportStatus.PD_REVIEW;
     }
 
     /** 제출 취소 — SUBMITTED 상태에서만. 되돌린 뒤에도 제출 스냅샷은 그대로 남는다 */
@@ -334,7 +340,7 @@ public class ReportService {
      * 역할별 리포트 열람 범위.
      * <ul>
      *   <li>CRA — 소속 스터디 <em>이면서</em> 본인이 담당인 리포트만</li>
-     *   <li>PM — 전체, 단 남이 작성 중인 DRAFT 는 제외</li>
+     *   <li>PM — 멤버인 스터디의 리포트만, 단 남이 작성 중인 DRAFT 는 제외</li>
      *   <li>ADMIN — 제한 없음</li>
      * </ul>
      * studyIds / craId 가 null 이면 그 조건을 걸지 않는다는 뜻이다.
@@ -350,9 +356,70 @@ public class ReportService {
             return new ReportScope(studyMemberRepository.findStudyIdsByUserId(actorId), actorId, false);
         }
         if (actor.getRole() == Role.PM) {
-            return new ReportScope(null, null, true);
+            return new ReportScope(studyMemberRepository.findStudyIdsByUserId(actorId), null, true);
         }
         return new ReportScope(null, null, false);
+    }
+
+    // ── 리뷰 단계의 사람 — ReviewService 와 같은 판단을 쓰도록 여기 한 곳에 둠 ────────────────
+
+    /** 이 스터디의 PM 멤버인가 (PD 포함) */
+    public boolean isStudyPm(Report report, User actor) {
+        return actor.getRole() == Role.PM
+                && studyMemberRepository.existsByStudyIdAndUserId(report.getStudy().getId(), actor.getId());
+    }
+
+    /** 이 스터디의 PD — 지정 전이면 empty */
+    public Optional<User> studyPd(Report report) {
+        return studyMemberRepository.findPdOfStudy(report.getStudy().getId()).map(StudyMember::getUser);
+    }
+
+    public boolean isStudyPd(Report report, User actor) {
+        return studyPd(report).map(pd -> pd.getId().equals(actor.getId())).orElse(false);
+    }
+
+    public static boolean isReviewer(Report report, User actor) {
+        return report.getReviewer() != null && report.getReviewer().getId().equals(actor.getId());
+    }
+
+    /**
+     * 화면에 띄울 버튼 — 서버 규칙(requireWriteAccess · ReviewService)과 같은 판단.
+     * 화면이 역할·멤버 여부를 따로 추측하지 않도록 서버가 계산해서 내려줌
+     */
+    public record ReportPermissions(boolean canEdit, boolean canSubmit, boolean canWithdraw, boolean canDelete,
+                                    boolean canStartReview, boolean canTakeOver, boolean canSendToPd,
+                                    boolean canSendBack, boolean canApprove) {}
+
+    private ReportPermissions permissionsFor(Report report, User actor, Optional<StudySite> studySite) {
+        ReportStatus s = report.getStatus();
+        boolean authoring = s == ReportStatus.DRAFT || s == ReportStatus.REVISION_REQUESTED;
+        boolean submitted = s == ReportStatus.SUBMITTED;
+
+        if (actor.getRole() == Role.ADMIN) {
+            return new ReportPermissions(authoring || isUnderReview(s), authoring, submitted, authoring,
+                    false, false, false, false, false);
+        }
+        if (actor.getRole() == Role.CRA) {
+            boolean author = studySite.map(StudySite::getAssignedCra)
+                    .map(c -> c.getId().equals(actor.getId())).orElse(false);
+            return new ReportPermissions(author && authoring, author && authoring, author && submitted,
+                    author && authoring, false, false, false, false, false);
+        }
+        if (actor.getRole() != Role.PM || !isStudyPm(report, actor)) {
+            return new ReportPermissions(false, false, false, false, false, false, false, false, false);
+        }
+        boolean pd = isStudyPd(report, actor);
+        boolean reviewer = isReviewer(report, actor);
+        boolean firstStage = !pd && (submitted || s == ReportStatus.IN_REVIEW);
+        boolean myPmReview = s == ReportStatus.IN_REVIEW && reviewer;
+        boolean myPdReview = s == ReportStatus.PD_REVIEW && pd;
+        return new ReportPermissions(
+                myPmReview || myPdReview, false, false, false,
+                submitted && !pd && (report.getReviewer() == null || reviewer),
+                firstStage && report.getReviewer() != null && !reviewer,
+                myPmReview,
+                myPmReview || myPdReview,
+                myPdReview);
     }
 
     /** 본문·PDF 열람 전 호출 */
@@ -409,10 +476,16 @@ public class ReportService {
         List<ReportAttendee> attendees = attendeeRepository.findByReportId(reportId);
         List<ReportActionItem> actionItems = actionItemRepository.findByReportIdOrderByOrderIndex(reportId);
         Optional<StudySite> studySite = findStudySite(report);
+        User actor = userRepository.findById(actorId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        Optional<User> pd = studyPd(report);
         return new ReportDetailData(report,
                 studySite.map(StudySite::getPiName).orElse(null),
                 studySite.map(StudySite::getSiteNo).orElse(null),
-                answers, attendees, actionItems, reviewAccess);
+                answers, attendees, actionItems, reviewAccess,
+                report.getReviewer() != null ? report.getReviewer().getName() : null,
+                pd.map(User::getId).orElse(null), pd.map(User::getName).orElse(null),
+                permissionsFor(report, actor, studySite));
     }
 
     /** PI 이름과 사이트 번호는 스터디별이라 study_site 에 있음. 사이트 assign이 해제된 경우 empty */
@@ -424,7 +497,10 @@ public class ReportService {
     public record ReportDetailData(Report report, String piName, String siteNo, List<ReportAnswer> answers,
                                    List<ReportAttendee> attendees, List<ReportActionItem> actionItems,
                                    /** false 면 승인본만 열람하는 사람 — 코멘트·이력은 숨김 */
-                                   boolean reviewAccess) {}
+                                   boolean reviewAccess,
+                                   /** 세션 밖(컨트롤러)에서 지연 로딩하지 않도록 이름은 미리 꺼내 둠 */
+                                   String reviewerName, Long pdId, String pdName,
+                                   ReportPermissions permissions) {}
 
     @Transactional(readOnly = true)
     public List<ReportAnswer> getAnswers(Long reportId) {
@@ -456,8 +532,9 @@ public class ReportService {
      * 기존 리포트에 대한 쓰기 권한 확인 (저장 · 제출 · 철회 · 삭제 · 첨부).
      * <ul>
      *   <li>ADMIN — 제한 없음 (담당 CRA 대신 작성)</li>
-     *   <li>PM — 리뷰 중(IN_REVIEW)인 리포트를 고칠 때만. 작성 · 제출 · 철회 · 삭제는 CRA 의 일</li>
-     *   <li>CRA — 담당 사이트의 리포트만</li>
+     *   <li>PM — 리뷰 중인 리포트를 그 단계의 리뷰어가 고칠 때만 (IN_REVIEW 는 담당 PM, PD_REVIEW 는 PD).
+     *       작성 · 제출 · 철회 · 삭제는 CRA 의 일</li>
+     *   <li>CRA — 담당 사이트의 리포트만. 그 밖의 역할(DM 등)은 쓰기 불가</li>
      * </ul>
      */
     private User requireWriteAccess(Report report, Long actorId) {
@@ -468,10 +545,20 @@ public class ReportService {
             return actor;
         }
         if (actor.getRole() == Role.PM) {
-            if (report.getStatus() != ReportStatus.IN_REVIEW) {
-                throw new BusinessException(ErrorCode.REPORT_AUTHOR_ONLY);
+            // 리뷰 단계마다 그 단계의 리뷰어만 — PM 리뷰는 담당 PM, PD 리뷰는 스터디 PD
+            switch (report.getStatus()) {
+                case IN_REVIEW -> {
+                    if (!isReviewer(report, actor)) throw new BusinessException(ErrorCode.REVIEW_NOT_ASSIGNED_TO_YOU);
+                }
+                case PD_REVIEW -> {
+                    if (!isStudyPd(report, actor)) throw new BusinessException(ErrorCode.REVIEW_PD_ONLY);
+                }
+                default -> throw new BusinessException(ErrorCode.REPORT_AUTHOR_ONLY);
             }
             return actor;
+        }
+        if (actor.getRole() != Role.CRA) {
+            throw new BusinessException(ErrorCode.REPORT_AUTHOR_ONLY);
         }
         User assignedCra = requireAssignedCra(report.getStudy().getId(), report.getSite().getId());
         return requireAssignedCraOrManager(actor, assignedCra);

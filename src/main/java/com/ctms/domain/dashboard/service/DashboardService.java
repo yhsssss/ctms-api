@@ -94,7 +94,7 @@ public class DashboardService {
         queues.add(new Queue("draft", "Drafts in progress", count(byStatus, "DRAFT"),
                 "normal", "/reports?status=DRAFT"));
         queues.add(new Queue("waiting", "Waiting for review",
-                count(byStatus, "SUBMITTED") + count(byStatus, "IN_REVIEW"),
+                count(byStatus, "SUBMITTED") + count(byStatus, "IN_REVIEW") + count(byStatus, "PD_REVIEW"),
                 "normal", "/reports?status=SUBMITTED"));
 
         stats.add(new Stat("mySites", "Sites assigned to me",
@@ -109,6 +109,8 @@ public class DashboardService {
                 "urgent", "/reports?status=SUBMITTED"));
         queues.add(new Queue("inReview", "In review", count(byStatus, "IN_REVIEW"),
                 "normal", "/reports?status=IN_REVIEW"));
+        queues.add(new Queue("pdReview", "PD review", count(byStatus, "PD_REVIEW"),
+                "normal", "/reports?status=PD_REVIEW"));
         // 아래 둘은 CRA가 막히고 나서야 드러나는 문제라 PM 화면에서 미리 보여준다
         queues.add(new Queue("noCra", "Sites without an assigned CRA",
                 dashboardMapper.countSitesWithoutCra(), "warn", "/studies"));

@@ -25,7 +25,8 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
     Optional<Integer> findMaxVersionNo(@Param("studyId") Long studyId, @Param("siteId") Long siteId,
                                        @Param("reportType") String reportType);
 
-    @Query("SELECT r FROM Report r JOIN FETCH r.study JOIN FETCH r.site JOIN FETCH r.cra LEFT JOIN FETCH r.coMonitor WHERE r.id = :id")
+    @Query("SELECT r FROM Report r JOIN FETCH r.study JOIN FETCH r.site JOIN FETCH r.cra LEFT JOIN FETCH r.coMonitor "
+         + "LEFT JOIN FETCH r.reviewer WHERE r.id = :id")
     Optional<Report> findByIdWithRelations(@Param("id") Long id);
 
     @Modifying

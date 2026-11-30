@@ -30,4 +30,9 @@ public class ReportSummaryDto {
     private LocalDateTime createDttm;
     private LocalDateTime updateDttm;
     private LocalDateTime approvedAt;
+    /** PM/PA 리뷰 담당 — 대시보드에서 '내 차례'를 가리는 데 씀 */
+    private Long reviewerId;
+    private String reviewerName;
+    /** 스터디 PD — PD 단계 리포트가 '내 차례'인지 */
+    private Long pdId;
 }

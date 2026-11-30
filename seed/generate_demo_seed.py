@@ -148,10 +148,13 @@ STUDY_SITES = [
 # 아직 사이트 번호가 없는 (PSV 단계) (study, site) — PSV 리포트만 만들 수 있음
 CANDIDATE_SITES = {(1, 2), (2, 8)}
 
-# study, user, role, created
+# 스터디 PD (최종 리뷰·승인) — 스터디당 1명. PM/PA 리뷰는 PD 가 아닌 PM 이 맡음
+PD = OLIVIA
+
+# study, user, role, created — PD 는 role 'PM' 이면서 PD 로 지정
 STUDY_MEMBERS = [
     (1, GRACE, 'PM', '2026-02-09T10:20:00'), (1, MICHAEL, 'PM', '2026-02-09T10:21:00'),
-    (1, BRIAN, 'CRA', '2026-02-09T10:22:00'),
+    (1, BRIAN, 'CRA', '2026-02-09T10:22:00'), (1, OLIVIA, 'PM', '2026-02-09T10:23:00'),
     (2, DANIEL, 'PM', '2026-01-19T14:40:00'), (2, OLIVIA, 'PM', '2026-01-19T14:41:00'),
     (2, EMILY, 'CRA', '2026-01-19T14:42:00'), (2, KEVIN, 'CRA', '2026-01-19T14:43:00'),
     (3, RACHEL, 'PM', '2025-01-06T11:10:00'), (3, OLIVIA, 'PM', '2025-01-06T11:11:00'),
@@ -678,8 +681,15 @@ def AI(key, identified=None, desc=None, interim=None, assigned=None, status='OPE
 
 
 def approved_flow(cra, pm, created, submitted, review, approved):
+    """PM 리뷰 → PD 에게 넘김 → PD 승인. 넘긴 시각은 리뷰 시작과 승인의 중간"""
     return [('CREATED', created, cra, None), ('SUBMITTED', submitted, cra, None),
-            ('REVIEW_STARTED', review, pm, None), ('APPROVED', approved, pm, None)]
+            ('REVIEW_STARTED', review, pm, None), ('SENT_TO_PD', midpoint(review, approved), pm, None),
+            ('APPROVED', approved, PD, None)]
+
+
+def midpoint(a, b):
+    ta, tb = datetime.fromisoformat(a), datetime.fromisoformat(b)
+    return (ta + (tb - ta) / 2).replace(microsecond=0).isoformat()
 
 
 def status_counts(screened, sf, enrolled, ongoing, completed, et, comment=None,
@@ -1082,7 +1092,7 @@ report(
         AI('b3_images', '2026-07-01', 'Upload missing FFA (03-004 V2) and OCT (03-002 V2) images to the imaging portal.',
            None, 'Site'),
     ],
-    events=approved_flow(EMILY, OLIVIA, '2026-07-02T09:10:00', '2026-07-07T17:30:00',
+    events=approved_flow(EMILY, DANIEL, '2026-07-02T09:10:00', '2026-07-07T17:30:00',
                          '2026-07-09T10:00:00', '2026-07-10T16:20:00'),
 )
 
@@ -1211,13 +1221,14 @@ report(
     ],
     events=[('CREATED', '2026-08-28T09:10:00', EMILY, None),
             ('SUBMITTED', '2026-09-01T21:37:00', EMILY, None),
-            ('REVIEW_STARTED', '2026-09-02T10:15:00', OLIVIA, None),
-            ('REVISION_REQUESTED', '2026-09-03T11:20:00', OLIVIA,
+            ('REVIEW_STARTED', '2026-09-02T10:15:00', DANIEL, None),
+            ('REVISION_REQUESTED', '2026-09-03T11:20:00', DANIEL,
              'Safety review: please state when the study-eye AE for 03-004 was entered in the EDC. '
              'Also add the post-visit note on 03-002 V5 to the PI meeting summary.'),
             ('RESUBMITTED', '2026-09-07T16:40:00', EMILY, None),
-            ('REVIEW_STARTED', '2026-09-08T09:05:00', OLIVIA, None),
-            ('APPROVED', '2026-09-08T20:28:00', OLIVIA, None)],
+            ('REVIEW_STARTED', '2026-09-08T09:05:00', DANIEL, None),
+            ('SENT_TO_PD', '2026-09-08T14:40:00', DANIEL, None),
+            ('APPROVED', '2026-09-08T20:28:00', PD, None)],
     snapshots={1: {'imv_safety_review': ('Y', IMV2_B_SAFETY),
                    'imv_pi_meeting': ('Y', IMV2_B_PI_MEETING)}},
     comments=[('2026-09-02T10:40:00', OLIVIA,
@@ -1337,7 +1348,7 @@ report(
                                'Recommended.', 'Agree.'),
     },
     actions=[AI('b7_psvq', '2026-07-08', 'Provide answers to the protocol questions raised at the PSV.', None, 'KCRN')],
-    events=approved_flow(EMILY, OLIVIA, '2026-07-09T09:00:00', '2026-07-14T16:10:00',
+    events=approved_flow(EMILY, DANIEL, '2026-07-09T09:00:00', '2026-07-14T16:10:00',
                          '2026-07-16T09:30:00', '2026-07-17T10:20:00'),
 )
 
@@ -1453,8 +1464,11 @@ report(
         AI('b7_ip_receipt', '2026-09-15', 'Provide receipt confirmation for the initial IP shipment.', None,
            'Site Pharmacy'),
     ],
-    events=approved_flow(EMILY, OLIVIA, '2026-09-16T09:20:00', '2026-09-23T17:58:00',
-                         '2026-09-25T10:30:00', '2026-09-28T11:55:00'),
+    # PM 리뷰를 마치고 PD 를 기다리는 중 — PD(pm5) 로 승인·Send back 을 확인할 수 있는 예시
+    events=[('CREATED', '2026-09-16T09:20:00', EMILY, None),
+            ('SUBMITTED', '2026-09-23T17:58:00', EMILY, None),
+            ('REVIEW_STARTED', '2026-09-25T10:30:00', DANIEL, None),
+            ('SENT_TO_PD', '2026-09-28T11:55:00', DANIEL, None)],
 )
 
 # ===== Study 3 (DX-415, atopic dermatitis) — SITE-005 Summit Dermatology =====
@@ -1530,7 +1544,7 @@ report(
         'imv_ip_acc': ('N/A', 'IP accountability is reviewed by the KCRN unblinded monitor.'),
         'imv_next_visit': ('Y', '2026-02-17', None),
     },
-    events=approved_flow(SARAH, OLIVIA, '2025-11-19T09:00:00', '2025-11-24T18:40:00',
+    events=approved_flow(SARAH, RACHEL, '2025-11-19T09:00:00', '2025-11-24T18:40:00',
                          '2025-11-26T10:20:00', '2025-11-28T09:50:00'),
 )
 
@@ -1645,7 +1659,7 @@ report(
     },
     actions=[AI('c6_doa', '2025-03-25', 'Add the back-up unblinded pharmacist to the DoA log.',
                 'Apr 1: Updated DoA log received.', 'Site', 'RESOLVED', '2025-04-01')],
-    events=approved_flow(JASON, OLIVIA, '2025-03-26T09:00:00', '2025-03-31T16:00:00',
+    events=approved_flow(JASON, RACHEL, '2025-03-26T09:00:00', '2025-03-31T16:00:00',
                          '2025-04-02T10:10:00', '2025-04-03T09:30:00'),
 )
 
@@ -1685,7 +1699,8 @@ report(
              'Please list the screen-failure reasons in the subject status comments.'),
             ('RESUBMITTED', '2026-02-19T11:15:00', JASON, None),
             ('REVIEW_STARTED', '2026-02-20T09:00:00', RACHEL, None),
-            ('APPROVED', '2026-02-20T09:25:00', RACHEL, None)],
+            ('SENT_TO_PD', '2026-02-20T09:25:00', RACHEL, None),
+            ('APPROVED', '2026-02-20T15:10:00', PD, None)],
     snapshots={1: {'subject_status': status_counts(7, 2, 5, 1, 4, 0, None)}},
 )
 
@@ -1773,7 +1788,7 @@ class Table:
 STATUS_AFTER = {
     'CREATED': (None, 'DRAFT'), 'SUBMITTED': ('DRAFT', 'SUBMITTED'), 'REVIEW_STARTED': ('SUBMITTED', 'IN_REVIEW'),
     'REVISION_REQUESTED': ('IN_REVIEW', 'REVISION_REQUESTED'), 'RESUBMITTED': ('REVISION_REQUESTED', 'SUBMITTED'),
-    'APPROVED': ('IN_REVIEW', 'APPROVED'), 'EDITED': (None, None),
+    'SENT_TO_PD': ('IN_REVIEW', 'PD_REVIEW'), 'APPROVED': ('PD_REVIEW', 'APPROVED'), 'EDITED': (None, None),
 }
 
 
@@ -1808,9 +1823,9 @@ def build():
     for sid, name, addr, stage, created in SITES:
         site.add(sid, name, addr, stage, 'active', t(created), ADMIN)
 
-    member = Table('study_member', ['id', 'study_id', 'user_id', 'role', 'create_dttm', 'create_user_id'])
+    member = Table('study_member', ['id', 'study_id', 'user_id', 'role', 'is_pd', 'create_dttm', 'create_user_id'])
     for i, (st, uid, role, created) in enumerate(STUDY_MEMBERS, 1):
-        member.add(i, st, uid, role, t(created), ADMIN)
+        member.add(i, st, uid, role, uid == PD, t(created), ADMIN)
 
     study_site = Table('study_site', ['id', 'study_id', 'site_id', 'site_no', 'assigned_cra_id', 'pi_name',
                                       'crc_name', 'crc_phone', 'crc_email', 'create_dttm', 'create_user_id'])
@@ -1859,7 +1874,8 @@ def build():
     # ── reports
     rpt = Table('report', ['id', 'study_id', 'site_id', 'cra_id', 'co_monitor_id', 'report_type', 'template_id',
                            'version_no', 'visit_type', 'status', 'visit_date', 'visit_end_date', 'visit_location',
-                           'additional_comments', 'approved_by', 'submitted_at', 'approved_at', 'create_dttm',
+                           'additional_comments', 'approved_by', 'reviewer_id', 'submitted_at', 'approved_at',
+                           'create_dttm',
                            'update_dttm', 'create_user_id', 'update_user_id'])
     answer = Table('report_answer', ['id', 'report_id', 'field_id', 'value', 'create_dttm', 'update_dttm',
                                      'create_user_id'])
@@ -1893,7 +1909,7 @@ def build():
 
         # 이력 → 상태
         status = None
-        submitted_at = approved_at = approved_by = None
+        submitted_at = approved_at = approved_by = reviewer = None
         last_actor, last_dt = None, None
         for action, when, actor, text in r['events']:
             when = t(when)
@@ -1908,6 +1924,8 @@ def build():
                 submitted_at = when
             if action == 'APPROVED':
                 approved_at, approved_by = when, actor
+            if action == 'REVIEW_STARTED':
+                reviewer = actor
             last_actor, last_dt = actor, when
         created = t(r['events'][0][1])
         if r.get('draft_saved'):
@@ -1916,7 +1934,7 @@ def build():
         location = r.get('location') or SITE_ADDRESS[sid]
         rpt.add(rid, st, sid, cra, r.get('co_monitor'), rtype, template_ids[tkey], versions[vkey], r['visit_type'],
                 status, d(r['visit_date']), d(r.get('visit_end_date')), location, r.get('additional'),
-                approved_by, submitted_at, approved_at, created, last_dt, cra, last_actor)
+                approved_by, reviewer, submitted_at, approved_at, created, last_dt, cra, last_actor)
 
         # 답변 — 기본값 위에 리포트별 값을 덮음
         q_fields = template_fields[tkey]

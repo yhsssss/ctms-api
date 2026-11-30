@@ -115,6 +115,22 @@ public class StudyService {
         return memberRepository.findByStudyIdWithUser(studyId);
     }
 
+    /**
+     * 스터디 PD 지정 — PM 멤버 중 1명. userId 가 null 이면 해제.
+     * 이미 PD 단계(PD_REVIEW)에 있는 리포트는 넘길 때 PD 를 박아두지 않으므로 새 PD 에게 넘어감
+     */
+    @Transactional
+    public void setPd(Long studyId, Long userId) {
+        memberRepository.findPdOfStudy(studyId).ifPresent(current -> current.setPd(false));
+        if (userId == null) return;
+        StudyMember member = memberRepository.findByStudyIdAndUserId(studyId, userId)
+                .filter(m -> m.getRole() == Role.PM)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PD_MUST_BE_PM_MEMBER));
+        // 스터디당 PD 1명은 DB 유니크 키(uk_study_member_pd)로도 막혀 있어 해제를 먼저 반영
+        memberRepository.flush();
+        member.setPd(true);
+    }
+
     // ── Site assignment ───────────────────────────────────────────────────────
 
     /** 사이트 번호 형식 — 01, 101, KR-01 처럼 스폰서가 정한 번호도 받음 */

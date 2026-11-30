@@ -89,6 +89,14 @@ public class StudyController {
         return ApiResponse.ok();
     }
 
+    /** 스터디 PD(최종 리뷰·승인자) 지정 — PM 멤버 중 1명. userId 를 비우면 해제 */
+    @PutMapping("/{studyId}/pd")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<Void> setPd(@PathVariable Long studyId, @RequestBody PdRequest request) {
+        studyService.setPd(studyId, request.userId());
+        return ApiResponse.ok();
+    }
+
     // ── Site assignment ───────────────────────────────────────────────────────
 
     @GetMapping("/{studyId}/sites")
@@ -167,14 +175,18 @@ public class StudyController {
      * 비활성 멤버도 목록에는 남긴다 (빼려면 보여야 함). isActive 로 구분 —
      * 담당 CRA 선택지에서는 프론트가 걸러야 하고, 서버도 비활성 CRA 지정은 거부한다
      */
-    public record MemberResponse(Long userId, String name, String email, Role role, boolean isActive) {
+    public record MemberResponse(Long userId, String name, String email, Role role, boolean isActive,
+                                 /** 스터디 PD (스터디당 1명) */
+                                 boolean isPd) {
         static MemberResponse from(StudyMember m) {
             return new MemberResponse(m.getUser().getId(), m.getUser().getName(),
-                    m.getUser().getEmail(), m.getRole(), m.getUser().isActive());
+                    m.getUser().getEmail(), m.getRole(), m.getUser().isActive(), m.isPd());
         }
     }
 
     public record AssignCraRequest(Long craId) {}
+
+    public record PdRequest(Long userId) {}
 
     public record AssignSiteRequest(Long craId, String siteNo) {}
 

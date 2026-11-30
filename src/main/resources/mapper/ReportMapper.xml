@@ -23,11 +23,17 @@
             u.name        AS craName,
             r.create_dttm AS createDttm,
             r.update_dttm AS updateDttm,
-            r.approved_at AS approvedAt
+            r.approved_at AS approvedAt,
+            r.reviewer_id AS reviewerId,
+            rv.name       AS reviewerName,
+            pd.user_id    AS pdId
         FROM report r
         JOIN study s  ON s.id = r.study_id
         JOIN site si  ON si.id = r.site_id
         JOIN user u   ON u.id = r.cra_id
+        LEFT JOIN user rv ON rv.id = r.reviewer_id
+        <!-- 스터디 PD 는 1명 (uk_study_member_pd) -->
+        LEFT JOIN study_member pd ON pd.study_id = r.study_id AND pd.is_pd = 1
         <!-- 사이트 번호는 스터디별(01,02,03...) -->
         LEFT JOIN study_site ss ON ss.study_id = r.study_id AND ss.site_id = r.site_id
         <where>

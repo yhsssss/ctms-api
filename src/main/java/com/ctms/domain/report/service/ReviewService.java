@@ -74,28 +74,79 @@ public class ReviewService {
     private static final DateTimeFormatter US_DATE = DateTimeFormatter.ofPattern("MM/dd/yyyy");
     private static final DateTimeFormatter APPROVED_AT = DateTimeFormatter.ofPattern("MM/dd/yyyy HH:mm");
 
-    /** 리뷰 착수 (SUBMITTED → IN_REVIEW). 이 시점부터 CRA는 제출을 취소할 수 없다 */
+    // ── 리뷰 흐름: CRA → PM/PA(담당 1명) → PD(스터디당 1명) → 승인 ─────────────────────────────
+    // 버튼 노출 규칙은 ReportService.permissionsFor 가 같은 판단을 함 — 한쪽을 바꾸면 같이 바꿀 것
+
+    /**
+     * 리뷰 착수 (SUBMITTED → IN_REVIEW). 누른 PM 이 리뷰 담당이 되고, 이 시점부터 CRA는 제출을 취소할 수 없다.
+     * 재제출된 리포트는 이전 담당에게 돌아가 있으므로 다른 PM 은 Take over 로 가져와야 함
+     */
     @Transactional
     public void startReview(Long reportId, Long pmId) {
         Report report = getReport(reportId);
+        User pm = requireFirstStageReviewer(report, pmId);
+        if (report.getReviewer() != null && !ReportService.isReviewer(report, pm)) {
+            throw new BusinessException(ErrorCode.REVIEW_ASSIGNED_TO_OTHER);
+        }
         ReportStatus fromStatus = report.getStatus();
-        report.startReview();
+        report.startReview(pm);
         historyService.record(report, pmId, ReportAction.REVIEW_STARTED,
                 fromStatus, report.getStatus(), null);
     }
 
-
+    /** 같은 스터디의 다른 PM/PA 가 리뷰 담당을 가져감 (담당자 부재 등). 이력에 누구에게서 가져왔는지 남김 */
     @Transactional
-    public void approve(Long reportId, Long pmId) {
+    public void takeOverReview(Long reportId, Long pmId) {
         Report report = getReport(reportId);
-        User pm = userRepository.findById(pmId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        User pm = requireFirstStageReviewer(report, pmId);
+        if (report.getReviewer() == null) {
+            // 아직 아무도 맡지 않았으면 가져올 게 없음 — Start review 로
+            throw new BusinessException(ErrorCode.REPORT_STATUS_INVALID);
+        }
+        if (ReportService.isReviewer(report, pm)) {
+            throw new BusinessException(ErrorCode.REVIEW_ALREADY_YOURS);
+        }
+        String previous = report.getReviewer().getName();
+        report.takeOverReview(pm);
+        historyService.record(report, pmId, ReportAction.REVIEW_TAKEN_OVER,
+                null, null, "Took over the review from " + previous);
+    }
+
+    /** 담당 PM 이 PD 에게 넘김 (IN_REVIEW → PD_REVIEW). PM 은 직접 승인할 수 없고 반드시 이 단계를 거침 */
+    @Transactional
+    public void sendToPd(Long reportId, Long pmId) {
+        Report report = getReport(reportId);
+        User pm = requireUser(pmId);
+        if (!ReportService.isReviewer(report, pm)) {
+            throw new BusinessException(ErrorCode.REVIEW_NOT_ASSIGNED_TO_YOU);
+        }
+        if (reportService.studyPd(report).isEmpty()) {
+            throw new BusinessException(ErrorCode.STUDY_PD_NOT_ASSIGNED);
+        }
         ReportStatus fromStatus = report.getStatus();
-        report.approve(pm);
-        historyService.record(report, pmId, ReportAction.APPROVED,
+        report.sendToPd();
+        historyService.record(report, pmId, ReportAction.SENT_TO_PD,
                 fromStatus, report.getStatus(), null);
     }
 
+    /** PD 의 최종 승인 (PD_REVIEW → APPROVED) */
+    @Transactional
+    public void approve(Long reportId, Long pdId) {
+        Report report = getReport(reportId);
+        User pd = requireUser(pdId);
+        if (!reportService.isStudyPd(report, pd)) {
+            throw new BusinessException(ErrorCode.REVIEW_PD_ONLY);
+        }
+        ReportStatus fromStatus = report.getStatus();
+        report.approve(pd);
+        historyService.record(report, pdId, ReportAction.APPROVED,
+                fromStatus, report.getStatus(), null);
+    }
+
+    /**
+     * CRA 에게 돌려보냄 — PM 리뷰 중이면 담당 PM, PD 리뷰 중이면 PD 만.
+     * 리뷰 담당은 그대로 남아 재제출되면 같은 PM 에게 돌아가고, PD 가 돌려보낸 것도 PM 리뷰부터 다시 거침
+     */
     @Transactional
     public void requestRevision(Long reportId, Long pmId, String comment) {
         // 반려는 사유가 없으면 CRA가 무엇을 고쳐야 할지 알 수 없다
@@ -103,15 +154,33 @@ public class ReviewService {
             throw new BusinessException(ErrorCode.REVISION_COMMENT_REQUIRED);
         }
         Report report = getReport(reportId);
+        User actor = requireUser(pmId);
+        if (report.getStatus() == ReportStatus.PD_REVIEW) {
+            if (!reportService.isStudyPd(report, actor)) throw new BusinessException(ErrorCode.REVIEW_PD_ONLY);
+        } else if (!ReportService.isReviewer(report, actor)) {
+            throw new BusinessException(ErrorCode.REVIEW_NOT_ASSIGNED_TO_YOU);
+        }
         ReportStatus fromStatus = report.getStatus();
         report.requestRevision();
         historyService.record(report, pmId, ReportAction.REVISION_REQUESTED,
                 fromStatus, report.getStatus(), comment);
     }
 
-    @Transactional(readOnly = true)
-    public List<Report> getPendingReports() {
-        return reportRepository.findByStatusOrderByCreateDttmDesc(ReportStatus.SUBMITTED);
+    /** PM/PA 리뷰를 맡을 수 있는 사람 — 이 스터디의 PM 멤버이면서 PD 가 아닌 사람 */
+    private User requireFirstStageReviewer(Report report, Long pmId) {
+        User pm = requireUser(pmId);
+        if (!reportService.isStudyPm(report, pm)) {
+            throw new BusinessException(ErrorCode.REVIEW_NOT_STUDY_PM);
+        }
+        if (reportService.isStudyPd(report, pm)) {
+            throw new BusinessException(ErrorCode.REVIEW_PD_NOT_FIRST_REVIEWER);
+        }
+        return pm;
+    }
+
+    private User requireUser(Long userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
     }
 
 
@@ -139,10 +208,8 @@ public class ReviewService {
     }
 
     private byte[] render(Report report) {
-        // 서명은 내려받는 사람이 아니라 실제 승인자의 것이어야 함
-        User approver = report.getApprovedBy();
-        String sigBase64 = approver != null ? buildSignatureBase64(approver) : "";
-        String html = buildReportHtml(report, approver, sigBase64);
+        // 서명은 내려받는 사람이 아니라 실제 작성자(CRA)와 승인자(PD)의 것이어야 함
+        String html = buildReportHtml(report, report.getCra(), report.getApprovedBy());
         return pdfGenerator.generateFromHtml(html, buildHeader(report), buildFooter(report));
     }
 
@@ -151,13 +218,13 @@ public class ReviewService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.REPORT_NOT_FOUND));
     }
 
-    private String buildSignatureBase64(User pm) {
-        if (pm.getSigImagePath() == null) return "";
-        byte[] bytes = storageService.load(pm.getSigImagePath());
+    private String buildSignatureBase64(User signer) {
+        if (signer.getSigImagePath() == null) return "";
+        byte[] bytes = storageService.load(signer.getSigImagePath());
         return "data:image/png;base64," + Base64.getEncoder().encodeToString(bytes);
     }
 
-    private String buildReportHtml(Report report, User approver, String sigBase64) {
+    private String buildReportHtml(Report report, User author, User approver) {
         var study = report.getStudy();
         var site = report.getSite();
         JsonNode cfg = headerConfig(report);
@@ -176,7 +243,8 @@ public class ReviewService {
               td, th { padding: 4px 8px; border: 1px solid #ddd; text-align: left; vertical-align: top; }
               .label { background: #f5f5f5; width: 30%; font-weight: bold; }
               .q { width: 60%; }
-              .sig { margin-top: 24px; }
+              .sig { margin-top: 24px; display: flex; gap: 48px; }
+              .sig > div { flex: 1; }
               .sig img { max-height: 60px; }
               .empty { color: #999; }
               .watermark { position: fixed; top: 38%; left: 0; width: 100%; text-align: center;
@@ -247,15 +315,23 @@ public class ReviewService {
         appendAdditionalComments(b, report);
         appendActionItems(b, report.getId());
 
-        // ── 승인 서명
-        b.append("<div class=\"sig\"><p><strong>Approved by</strong> ")
-         .append(esc(approver != null ? approver.getName() : "—"))
-         .append(" — ").append(esc(formatApprovedAt(report.getApprovedAt()))).append("</p>");
-        if (!sigBase64.isEmpty()) {
-            b.append("<img src=\"").append(sigBase64).append("\" />");
-        }
+        // ── 서명 — 작성한 CRA 와 최종 승인한 PD. 승인 전(미리보기)이면 승인 칸은 비워 둠
+        b.append("<div class=\"sig\">");
+        signatureBlock(b, "Prepared by", author, report.getSubmittedAt());
+        signatureBlock(b, "Approved by", approver, report.getApprovedAt());
         b.append("</div></body></html>");
         return b.toString();
+    }
+
+    private void signatureBlock(StringBuilder b, String label, User signer, java.time.LocalDateTime at) {
+        b.append("<div><p><strong>").append(label).append("</strong> ")
+         .append(esc(signer != null ? signer.getName() : "—"))
+         .append(" — ").append(esc(formatApprovedAt(at))).append("</p>");
+        String sig = signer != null ? buildSignatureBase64(signer) : "";
+        if (!sig.isEmpty()) {
+            b.append("<img src=\"").append(sig).append("\" />");
+        }
+        b.append("</div>");
     }
 
     /** 리포트 타입별 문서 제목. 모르는 타입이면 일반 제목 */

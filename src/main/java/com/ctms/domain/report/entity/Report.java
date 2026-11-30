@@ -47,6 +47,22 @@ public class Report extends BaseEntity {
     @JoinColumn(name = "approved_by")
     private User approvedBy;
 
+    /**
+     * PM/PA 리뷰 담당 — Start review 를 누른 사람(Take over 로 바뀜).
+     * Send back 뒤 재제출돼도 그대로 둬서 같은 사람에게 돌아가게 함
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reviewer_id")
+    private User reviewer;
+
+    /**
+     * 저장할 때마다 1씩 오름. 화면이 불러온 값과 다르면 그 사이 다른 사람이 저장한 것이라 거부함
+     * (리뷰어 둘이 같은 리포트를 고칠 때 뒤에 저장한 쪽이 앞사람 수정을 덮어쓰지 않도록)
+     */
+    @Builder.Default
+    @Column(name = "edit_version", nullable = false)
+    private int editVersion = 0;
+
     @Column(name = "report_type", nullable = false, length = 10)
     private String reportType;
 
@@ -95,21 +111,49 @@ public class Report extends BaseEntity {
         this.submittedAt = LocalDateTime.now();
     }
 
-    public void startReview() {
+    public void startReview(User reviewer) {
         requireStatus(ReportStatus.SUBMITTED);
         this.status = ReportStatus.IN_REVIEW;
+        this.reviewer = reviewer;
     }
 
-    public void approve(User pm) {
+    /** 리뷰 담당을 바꿈 — 재제출을 기다리는 중(SUBMITTED)이거나 리뷰 중일 때 */
+    public void takeOverReview(User reviewer) {
+        if (this.status != ReportStatus.SUBMITTED && this.status != ReportStatus.IN_REVIEW) {
+            throw new BusinessException(ErrorCode.REPORT_STATUS_INVALID);
+        }
+        this.reviewer = reviewer;
+    }
+
+    public void sendToPd() {
         requireStatus(ReportStatus.IN_REVIEW);
+        this.status = ReportStatus.PD_REVIEW;
+    }
+
+    public void approve(User pd) {
+        requireStatus(ReportStatus.PD_REVIEW);
         this.status = ReportStatus.APPROVED;
-        this.approvedBy = pm;
+        this.approvedBy = pd;
         this.approvedAt = LocalDateTime.now();
     }
 
+    /** PM 리뷰 중이든 PD 리뷰 중이든 CRA 에게 돌아감 */
     public void requestRevision() {
-        requireStatus(ReportStatus.IN_REVIEW);
+        if (this.status != ReportStatus.IN_REVIEW && this.status != ReportStatus.PD_REVIEW) {
+            throw new BusinessException(ErrorCode.REPORT_STATUS_INVALID);
+        }
         this.status = ReportStatus.REVISION_REQUESTED;
+    }
+
+    /**
+     * 화면이 불러온 시점의 editVersion 과 맞을 때만 저장을 이어감.
+     * null 이면 검사하지 않음 — 예전 화면이나 버전을 모르는 호출을 막지 않으려고
+     */
+    public void checkAndBumpEditVersion(Integer expected) {
+        if (expected != null && expected != this.editVersion) {
+            throw new BusinessException(ErrorCode.REPORT_EDIT_CONFLICT);
+        }
+        this.editVersion++;
     }
 
 

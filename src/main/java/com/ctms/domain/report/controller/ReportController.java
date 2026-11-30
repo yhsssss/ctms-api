@@ -74,7 +74,7 @@ public class ReportController {
         ReportService.ReportDetailData data = reportService.getDetailData(reportId, principal.getId());
         return ApiResponse.ok(ReportDetailResponse.from(
                 data.report(), data.piName(), data.siteNo(), data.answers(), data.attendees(), data.actionItems(),
-                data.reviewAccess()));
+                data.reviewAccess(), data.reviewerName(), data.pdId(), data.pdName(), data.permissions()));
     }
 
     @PutMapping("/{reportId}/draft")
@@ -96,7 +96,7 @@ public class ReportController {
                                 i.identifiedDate(), i.description(),
                                 i.interimDescription(), i.assignedTo(), i.status(), i.resolvedDate()))
                         .toList() : List.of(),
-                req.changeReason(), principal.getId());
+                req.changeReason(), req.editVersion(), principal.getId());
         return ApiResponse.ok(ReportResponse.from(report));
     }
 
@@ -170,6 +170,24 @@ public class ReportController {
     public ApiResponse<Void> startReview(@PathVariable Long reportId,
                                          @AuthenticationPrincipal UserPrincipal principal) {
         reviewService.startReview(reportId, principal.getId());
+        return ApiResponse.ok();
+    }
+
+    /** 같은 스터디의 다른 PM/PA 가 리뷰 담당을 가져옴 */
+    @PostMapping("/{reportId}/review/take-over")
+    @PreAuthorize("hasRole('PM')")
+    public ApiResponse<Void> takeOverReview(@PathVariable Long reportId,
+                                            @AuthenticationPrincipal UserPrincipal principal) {
+        reviewService.takeOverReview(reportId, principal.getId());
+        return ApiResponse.ok();
+    }
+
+    /** Send to PD — 담당 PM 이 PM/PA 리뷰를 마치고 스터디 PD 에게 넘김. PM 은 직접 승인 불가 */
+    @PostMapping("/{reportId}/review/send-to-pd")
+    @PreAuthorize("hasRole('PM')")
+    public ApiResponse<Void> sendToPd(@PathVariable Long reportId,
+                                      @AuthenticationPrincipal UserPrincipal principal) {
+        reviewService.sendToPd(reportId, principal.getId());
         return ApiResponse.ok();
     }
 
@@ -248,8 +266,10 @@ public class ReportController {
             VisitType visitType, String visitLocation, String additionalComments, Long coMonitorId,
             List<AnswerInput> answers, List<AttendeeInput> attendees,
             List<ActionItemInput> actionItems,
-            /** 리뷰 중(SUBMITTED / IN_REVIEW)인 리포트를 고칠 때만 필수 */
-            String changeReason) {
+            /** 리뷰 중(IN_REVIEW / PD_REVIEW)인 리포트를 고칠 때만 필수 */
+            String changeReason,
+            /** 화면이 불러온 상세의 editVersion — 그 사이 다른 사람이 저장했으면 409 */
+            Integer editVersion) {
         /** fieldId는 템플릿 조회 응답의 question.fields[].id */
         public record AnswerInput(Long fieldId, String value) {}
         /** remote 를 빼고 보내면 false — On-site 방문에 원격으로 들어온 사람만 true */
@@ -319,7 +339,16 @@ public class ReportController {
             List<AnswerDto> answers, List<AttendeeDto> attendees,
             List<ActionItemDto> actionItems,
             /** false 면 승인본만 열람 — 코멘트·이력·제출본 비교를 화면에서 숨김 */
-            boolean reviewAccess) {
+            boolean reviewAccess,
+            // ── Review ─────────────────────────────────────────────────
+            /** PM/PA 리뷰 담당. 아직 아무도 맡지 않았으면 null */
+            Long reviewerId, String reviewerName,
+            /** 스터디 PD. 지정 전이면 null */
+            Long pdId, String pdName,
+            /** 저장할 때 그대로 돌려보내야 함 (동시 수정 확인) */
+            int editVersion,
+            /** 이 사용자에게 보일 버튼 — 서버가 계산 */
+            ReportService.ReportPermissions permissions) {
 
         /** questionId는 프론트에서 질문 단위로 묶기 위한 것 — 저장 키는 fieldId임 */
         public record AnswerDto(Long questionId, Long fieldId, String fieldLabel, String value) {}
@@ -330,7 +359,9 @@ public class ReportController {
 
         static ReportDetailResponse from(Report r, String piName, String siteNo, List<ReportAnswer> answers,
                                          List<ReportAttendee> attendees,
-                                         List<ReportActionItem> actionItems, boolean reviewAccess) {
+                                         List<ReportActionItem> actionItems, boolean reviewAccess,
+                                         String reviewerName, Long pdId, String pdName,
+                                         ReportService.ReportPermissions permissions) {
             return new ReportDetailResponse(
                     // Core
                     r.getId(),
@@ -372,7 +403,11 @@ public class ReportController {
                             i.getDescription(), i.getInterimDescription(), i.getAssignedTo(),
                             i.getStatus(),
                             i.getResolvedDate() != null ? i.getResolvedDate().toString() : null)).toList(),
-                    reviewAccess
+                    reviewAccess,
+                    r.getReviewer() != null ? r.getReviewer().getId() : null, reviewerName,
+                    pdId, pdName,
+                    r.getEditVersion(),
+                    permissions
             );
         }
     }

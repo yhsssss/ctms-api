@@ -15,10 +15,14 @@ public enum ReportAction {
     EDITED,
     /** REVISION_REQUESTED → SUBMITTED. 재수정 요청을 받은 뒤 다시 제출 */
     RESUBMITTED,
-    /** PM이 리뷰 착수 (SUBMITTED → IN_REVIEW) */
+    /** PM이 리뷰 착수 (SUBMITTED → IN_REVIEW). 누른 사람이 리뷰 담당 */
     REVIEW_STARTED,
-    /** PM이 재수정 요청 (IN_REVIEW → REVISION_REQUESTED) */
+    /** 같은 스터디의 다른 PM/PA 가 리뷰 담당을 가져감. 상태는 그대로 */
+    REVIEW_TAKEN_OVER,
+    /** 담당 PM 이 PD 에게 넘김 (IN_REVIEW → PD_REVIEW) */
+    SENT_TO_PD,
+    /** 담당 PM 또는 PD 가 재수정 요청 (IN_REVIEW / PD_REVIEW → REVISION_REQUESTED) */
     REVISION_REQUESTED,
-    /** PM이 승인 (IN_REVIEW → APPROVED) */
+    /** PD 가 승인 (PD_REVIEW → APPROVED) */
     APPROVED
 }

@@ -48,10 +48,14 @@ CREATE TABLE `study_member` (
     `study_id`         BIGINT          NOT NULL                      COMMENT '스터디 FK',
     `user_id`          BIGINT          NOT NULL                      COMMENT '멤버 FK',
     `role`             VARCHAR(20)     NOT NULL                      COMMENT 'PM / CRA',
+    `is_pd`            TINYINT(1)      NOT NULL DEFAULT 0            COMMENT 'PD(Project Director) — 스터디당 1명, PM 멤버 중. PM/PA 리뷰 뒤 최종 리뷰·승인',
+    `pd_study_key`     BIGINT GENERATED ALWAYS AS (CASE WHEN `is_pd` = 1 THEN `study_id` END) VIRTUAL
+                                                                     COMMENT 'PD 1명 제약용 — PD 행만 study_id, 나머지 NULL',
     `create_dttm`      DATETIME(6)     NOT NULL,
     `create_user_id`   BIGINT          NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_study_member` (`study_id`, `user_id`),
+    UNIQUE KEY `uk_study_member_pd` (`pd_study_key`),
     CONSTRAINT `fk_sm_study` FOREIGN KEY (`study_id`) REFERENCES `study` (`id`),
     CONSTRAINT `fk_sm_user`  FOREIGN KEY (`user_id`)  REFERENCES `user`  (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='스터디 멤버 배정';
@@ -175,7 +179,9 @@ CREATE TABLE `report` (
     `visit_end_date`   DATE            NULL                          COMMENT '방문 종료일. NULL이면 단일 날짜',
     `visit_location`   VARCHAR(500)    NULL                          COMMENT '방문 장소',
     `additional_comments` TEXT          NULL                          COMMENT '추가 코멘트',
-    `approved_by`      BIGINT          NULL                          COMMENT '승인 PM FK',
+    `approved_by`      BIGINT          NULL                          COMMENT '승인자(스터디 PD) FK',
+    `reviewer_id`      BIGINT          NULL                          COMMENT 'PM/PA 리뷰 담당 — Start review 를 누른 사람(Take over 로 바뀜). 재제출돼도 유지',
+    `edit_version`     INT             NOT NULL DEFAULT 0            COMMENT '저장할 때마다 +1. 화면이 불러온 값과 다르면 저장 거부 (동시 수정 방지)',
     `submitted_at`     DATETIME(6)     NULL,
     `approved_at`      DATETIME(6)     NULL,
     `create_dttm`      DATETIME(6)     NOT NULL,
@@ -195,7 +201,8 @@ CREATE TABLE `report` (
     CONSTRAINT `fk_report_site`       FOREIGN KEY (`site_id`)       REFERENCES `site`  (`id`),
     CONSTRAINT `fk_report_cra`        FOREIGN KEY (`cra_id`)        REFERENCES `user`  (`id`),
     CONSTRAINT `fk_report_co_monitor` FOREIGN KEY (`co_monitor_id`) REFERENCES `user`  (`id`),
-    CONSTRAINT `fk_report_approved`   FOREIGN KEY (`approved_by`)   REFERENCES `user`  (`id`)
+    CONSTRAINT `fk_report_approved`   FOREIGN KEY (`approved_by`)   REFERENCES `user`  (`id`),
+    CONSTRAINT `fk_report_reviewer`   FOREIGN KEY (`reviewer_id`)   REFERENCES `user`  (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트';
 
 CREATE TABLE `site_action_item` (

@@ -35,7 +35,7 @@ public class MyStudyController {
 
     /** PM 이 손대야 하는 상태 */
     private static final Set<ReportStatus> PENDING =
-            Set.of(ReportStatus.SUBMITTED, ReportStatus.IN_REVIEW);
+            Set.of(ReportStatus.SUBMITTED, ReportStatus.IN_REVIEW, ReportStatus.PD_REVIEW);
 
     private final StudyRepository studyRepository;
     private final StudyMemberRepository studyMemberRepository;
