@@ -58,7 +58,9 @@ public class ReportTemplate extends BaseEntity {
     public String displayName(String projectCd) {
         String prefix = projectCd != null && !projectCd.isBlank() ? projectCd + " " : "";
         String date = getCreateDttm() != null ? " " + getCreateDttm().format(NAME_DATE) : "";
-        return prefix + reportType + " Template" + date;
+        // IPMV 는 약어 대신 양식 이름 그대로 — "NTAMDP2 IP Monitoring Visit Template 1Sep2026"
+        String type = "IPMV".equals(reportType) ? "IP Monitoring Visit" : reportType;
+        return prefix + type + " Template" + date;
     }
 
     public void activate()   { this.isActive = true; }

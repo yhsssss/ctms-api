@@ -298,21 +298,27 @@ public class ReviewService {
         }
 
         // ── Trip Information : 라벨/값이 좌우로 짝지어지는 4열 표
+        // IPMV 는 양식 용어가 다름 — 회차를 함께 싣고, 모니터·참석자 이름을 바꿔 부름
+        boolean ipmv = ReportService.isIpmv(report);
         b.append("<h2>Trip Information</h2><table>");
         pairRow(b, cfg,
                 "tripInfo", "dateOfVisit", "Date of Visit", formatVisitDate(report),
                 "tripInfo", "typeOfVisit", "Type of Visit",
                 report.getVisitType() != null ? report.getVisitType().getLabel() : null);
+        if (ipmv) {
+            wideRow(b, "IP Monitoring Visit #", String.valueOf(report.getVersionNo()));
+        }
         pairRow(b, cfg,
-                "tripInfo", "monitor", "Monitor",
+                "tripInfo", "monitor", ipmv ? "Unblinded Monitor" : "Monitor",
                 report.getCra() != null ? report.getCra().getName() : null,
                 "tripInfo", "coMonitor", "Co-Monitor",
                 report.getCoMonitor() != null ? report.getCoMonitor().getName() : null);
         if (on(cfg, "tripInfo", "visitLocation")) {
-            wideRow(b, "Visit Location", esc(orNa(report.getVisitLocation())));
+            // IPMV 는 "약국 이름\n주소" 처럼 여러 줄로 적음
+            wideRow(b, "Visit Location", esc(orNa(report.getVisitLocation())).replace("\n", "<br/>"));
         }
         if (on(cfg, "tripInfo", "visitAttendees")) {
-            wideRow(b, "Visit Attendees", attendeesHtml(report));
+            wideRow(b, ipmv ? "Pharmacy Attendees" : "Visit Attendees", attendeesHtml(report));
         }
         b.append("</table>");
 
@@ -322,11 +328,43 @@ public class ReviewService {
         appendActionItems(b, report.getId());
 
         // ── 서명 — 작성한 CRA 와 최종 승인한 PD. 승인 전(미리보기)이면 승인 칸은 비워 둠
+        if (ReportService.isIpmv(report)) {
+            appendIpmvReviewSection(b, author, approver, report);
+            b.append("</body></html>");
+            return b.toString();
+        }
         b.append("<div class=\"sig\">");
         signatureBlock(b, "Prepared by", author, report.getSubmittedAt());
         signatureBlock(b, "Approved by", approver, report.getApprovedAt());
         b.append("</div></body></html>");
         return b.toString();
+    }
+
+    /**
+     * IPMV 양식의 Review Section — Drafted(모니터 전자서명) / Finalized(Supervisor = PD 전자서명)와
+     * 각자의 확인 문구. 서명 이미지가 있으면 이름 옆에 붙임
+     */
+    private void appendIpmvReviewSection(StringBuilder b, User monitor, User supervisor, Report report) {
+        b.append("<h2>Review Section Information</h2><table>")
+         .append("<tr><td colspan=\"4\"><strong>Drafted</strong></td></tr>");
+        signedRow(b, "Monitor", monitor, report.getSubmittedAt());
+        b.append("<tr><td colspan=\"4\"><strong>Finalized</strong></td></tr>");
+        signedRow(b, "Supervisor", supervisor, report.getApprovedAt());
+        b.append("<tr><td colspan=\"4\" style=\"font-size:10.5px\">")
+         .append("Monitor Electronically Signed &amp; Submitted Name:<br/>")
+         .append("Monitor attests that the information and/or data contained within are true and accurate.<br/><br/>")
+         .append("Supervisor Electronically Signed &amp; Approved Name:<br/>")
+         .append("Supervisor attests that information and/or data contained within have been reviewed for accuracy ")
+         .append("and approves this document.</td></tr></table>");
+    }
+
+    private void signedRow(StringBuilder b, String who, User signer, java.time.LocalDateTime at) {
+        String sig = signer != null ? buildSignatureBase64(signer) : "";
+        b.append("<tr><td class=\"label\">").append(who).append(" Electronically Signed Name</td><td>")
+         .append(esc(signer != null ? signer.getName() : "—"));
+        if (!sig.isEmpty()) b.append("<br/><img style=\"max-height:40px\" src=\"").append(sig).append("\" />");
+        b.append("</td><td class=\"label\">").append(who).append(" Electronically Signed Date/Time</td><td>")
+         .append(esc(formatApprovedAt(at))).append("</td></tr>");
     }
 
     private void signatureBlock(StringBuilder b, String label, User signer, java.time.LocalDateTime at) {
@@ -347,6 +385,7 @@ public class ReviewService {
             case "SIV" -> "Site Initiation Visit Report";
             case "IMV" -> "Interim Monitoring Visit Report";
             case "COV" -> "Close-Out Visit Report";
+            case "IPMV" -> "IP Monitoring Visit Report";
             default -> "Clinical Visit Report";
         };
     }

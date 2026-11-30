@@ -38,9 +38,18 @@ public class TemplateService {
         "\"tripInfo\":{\"dateOfVisit\":true,\"typeOfVisit\":true,\"monitor\":true,\"coMonitor\":true,\"visitLocation\":true,\"visitAttendees\":true,\"sitePersonnel\":true}}";
 
     /**
-     * PSV는 나중에 번호가 붙어도 보이지 않음 (PSV 화면/PDF)
+     * PSV는 나중에 번호가 붙어도 보이지 않음 (PSV 화면/PDF).
+     * IPMV 는 사이트가 아니라 약국 방문이라 사이트 정보·사이트 인원을 끔 — 장소는 Visit Location 에 직접
      */
     static String defaultHeaderConfig(String reportType) {
+        if ("IPMV".equals(reportType)) {
+            return DEFAULT_HEADER_CONFIG
+                    .replace("\"piName\":true", "\"piName\":false")
+                    .replace("\"siteName\":true", "\"siteName\":false")
+                    .replace("\"siteNo\":true", "\"siteNo\":false")
+                    .replace("\"siteAddress\":true", "\"siteAddress\":false")
+                    .replace("\"sitePersonnel\":true", "\"sitePersonnel\":false");
+        }
         return "PSV".equals(reportType)
                 ? DEFAULT_HEADER_CONFIG.replace("\"siteNo\":true", "\"siteNo\":false")
                 : DEFAULT_HEADER_CONFIG;

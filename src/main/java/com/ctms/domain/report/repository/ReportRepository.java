@@ -24,6 +24,10 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
     @Query("SELECT MAX(r.versionNo) FROM Report r WHERE r.study.id = :studyId AND r.reportType = :reportType")
     Optional<Integer> findMaxVersionNoOfStudy(@Param("studyId") Long studyId, @Param("reportType") String reportType);
 
+    /** 대시보드의 IPMV 대기 카드 — 여러 스터디의 특정 타입·상태 수 */
+    long countByStudyIdInAndReportTypeAndStatusIn(java.util.Collection<Long> studyIds, String reportType,
+                                                  java.util.Collection<ReportStatus> statuses);
+
     /** My Studies 의 리뷰 대기 수 — 사이트 리포트만 (IPMV 는 따로 관리) */
     long countByStudyIdAndStatusInAndReportTypeNot(Long studyId, java.util.Collection<ReportStatus> statuses,
                                                     String reportType);

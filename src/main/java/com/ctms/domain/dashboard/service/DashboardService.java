@@ -5,6 +5,8 @@ import com.ctms.common.exception.ErrorCode;
 import com.ctms.domain.dashboard.dto.StatusCountDto;
 import com.ctms.domain.dashboard.repository.DashboardMapper;
 import com.ctms.domain.report.dto.ReportSummaryDto;
+import com.ctms.domain.report.entity.ReportStatus;
+import com.ctms.domain.report.repository.ReportRepository;
 import com.ctms.domain.report.service.ReportService;
 import com.ctms.domain.site.repository.SiteActionItemRepository;
 import com.ctms.domain.site.repository.SiteRepository;
@@ -41,6 +43,7 @@ public class DashboardService {
     private final SiteRepository siteRepository;
     private final StudyMemberRepository studyMemberRepository;
     private final SiteActionItemRepository siteActionItemRepository;
+    private final ReportRepository reportRepository;
 
     /** 처리해야 할 항목. 클릭하면 href 가 가리키는 목록으로 이동한다 */
     public record Queue(String key, String label, long count, String severity, String href) {}
@@ -82,7 +85,34 @@ public class DashboardService {
             stats.add(new Stat("totalReports", "Reports", total(byStatus)));
         }
 
+        addIpmvQueues(actor, queues);
         return new DashboardData(role != null ? role.name() : null, queues, stats, recent);
+    }
+
+    /**
+     * IPMV 는 pipeline·집계에 섞지 않고(IP Monitoring Reports 에서 따로) 할 일이 있을 때만 카드로 알림.
+     * IP Monitor 는 역할과 무관하므로 역할별 구성과 별개로 붙임
+     */
+    private void addIpmvQueues(User actor, List<Queue> queues) {
+        List<Long> monitored = studyRepository.findIdsByIpMonitorId(actor.getId());
+        if (!monitored.isEmpty()) {
+            long toFinish = reportRepository.countByStudyIdInAndReportTypeAndStatusIn(monitored, ReportService.IPMV,
+                    List.of(ReportStatus.DRAFT, ReportStatus.REVISION_REQUESTED));
+            if (toFinish > 0) {
+                queues.add(new Queue("ipmvToFinish", "IP Monitoring reports to finish", toFinish,
+                        "warn", "/reports/ipmv"));
+            }
+        }
+        if (actor.getRole() == Role.PM) {
+            List<Long> memberOf = studyMemberRepository.findStudyIdsByUserId(actor.getId());
+            long toReview = memberOf.isEmpty() ? 0 : reportRepository.countByStudyIdInAndReportTypeAndStatusIn(
+                    memberOf, ReportService.IPMV,
+                    List.of(ReportStatus.SUBMITTED, ReportStatus.IN_REVIEW, ReportStatus.PD_REVIEW));
+            if (toReview > 0) {
+                queues.add(new Queue("ipmvReview", "IP Monitoring reports in review", toReview,
+                        "normal", "/reports/ipmv"));
+            }
+        }
     }
 
     private void buildCra(Long actorId, Map<String, Long> byStatus,

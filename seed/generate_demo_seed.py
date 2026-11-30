@@ -40,11 +40,17 @@ USERS = [
     (9,  'Kevin Moon',  'cra3@ctms.com',  'CRA',   'Clinical Research Associate'),
     (10, 'Sarah Baek',  'cra4@ctms.com',  'CRA',   'Clinical Research Associate'),
     (11, 'Jason Lim',   'cra5@ctms.com',  'CRA',   'Clinical Research Associate'),
+    # IP Monitor(Unblinded) — IPMV 만 씀. portal 자동 매핑으로 ADMIN 이 되는 경우를 그대로 둠
+    (12, 'Hannah Choi', 'ipm@ctms.com',   'ADMIN', 'Unblinded Monitor'),
 ]
 USER_NAME = {u[0]: u[1] for u in USERS}
 USER_TITLE = {u[1]: u[4] for u in USERS}
 ADMIN, GRACE, DANIEL, RACHEL, MICHAEL, OLIVIA = 1, 2, 3, 4, 5, 6
 BRIAN, EMILY, KEVIN, SARAH, JASON = 7, 8, 9, 10, 11
+HANNAH = 12
+
+# 스터디별 IP Monitor — IPMV 작성자 (역할 무관)
+IP_MONITORS = {2: HANNAH}
 USERS_CREATED = t('2024-12-02T09:00:00')
 
 # ── Studies ──────────────────────────────────────────────────────────────────────
@@ -182,6 +188,13 @@ def DT(label):
 
 def MULTI(label, choices):
     return ('MULTI_SELECT', label, choices, False)
+
+
+def TABLE(label, *columns, required=True):
+    """표 입력칸 — columns 는 (label, type[, choices]). type: TEXT / SELECT / TEXTAREA. key 는 c1, c2 … (앱과 같음)"""
+    cols = [{'key': f'c{i}', 'label': c[0], 'type': c[1], 'choices': list(c[2]) if len(c) > 2 else []}
+            for i, c in enumerate(columns, 1)]
+    return ('TABLE', label, None, required, cols)
 
 
 def Q(key, text, *fields):
@@ -476,6 +489,57 @@ def header_config(study_population=True, site_no=True):
     }, separators=(',', ':'))
 
 
+def ipmv_header_config():
+    """IPMV 는 사이트가 아니라 약국 방문 — 사이트 정보·사이트 인원 없이, 장소는 Visit Location"""
+    return json.dumps({
+        'studyInfo': {'client': True, 'protocolNo': True, 'projectCd': True, 'drug': True, 'studyPopulation': False},
+        'siteInfo': {'piName': False, 'siteName': False, 'siteNo': False, 'siteAddress': False},
+        'tripInfo': {'dateOfVisit': True, 'typeOfVisit': False, 'monitor': True, 'coMonitor': False,
+                     'visitLocation': True, 'visitAttendees': True, 'sitePersonnel': False},
+    }, separators=(',', ':'))
+
+
+VISIT_MARK = ('X', 'N/A')
+# Yes/No/N/A + 코멘트·조치 항목 표시 + 세부 내용 — 양식의 체크리스트 한 줄
+IPMV_CHECK = (('SINGLE_SELECT', 'Response', 'Yes,No,N/A', True),
+              ('MULTI_SELECT', 'Comments/Action Item', 'Comments,Action Item Identified', False),
+              ('TEXTAREA', 'Details', None, False))
+
+
+def ipmv_sections():
+    def check(key, text):
+        return (key, text, IPMV_CHECK)
+    return [
+        ('IP Compounding/Review Snapshot – Since Previous IPMV', [
+            Q('ipmv_snapshot', 'IP preparation and corresponding records reviewed during the review period '
+                               '(X = reviewed, N/A = not applicable)',
+              TABLE('Snapshot', ('Subject No.', 'TEXT'), ('Random Code', 'TEXT'),
+                    ('V2', 'SELECT', VISIT_MARK), ('V3', 'SELECT', VISIT_MARK), ('V4', 'SELECT', VISIT_MARK),
+                    ('Comments', 'TEXTAREA'))),
+        ]),
+        ('IP Monitoring Checklist', [
+            check('ipmv_records', 'Since the previous visit, applicable randomization and IP preparation records were '
+                                  'reviewed and found complete and accurate, including verification of the Master '
+                                  'Randomization List, applicable vial/lot information, Pharmacy Inventory Log, and '
+                                  'Compounding Log.'),
+            check('ipmv_accountability', 'IP accountability and inventory records were reviewed and reconciled with '
+                                         'the applicable IP preparation and pharmacy use/inventory records.'),
+            check('ipmv_storage', 'IP storage conditions and temperature records were reviewed, with no excursion or '
+                                  'other concern identified.'),
+            check('ipmv_handling', 'IP was appropriately stored, handled, and prepared in accordance with the '
+                                   'applicable randomization and IP preparation records.'),
+            check('ipmv_blinding', 'Blinding was maintained, and no unblinded information was disclosed to blinded '
+                                   'personnel.'),
+            check('ipmv_filing', 'Required pharmacy/IP records were complete, current, and appropriately filed, '
+                                 'including applicable compounding, inventory/accountability, and temperature records.'),
+        ]),
+        ('Overall Comments', [
+            Q('ipmv_overall', 'Overall comments',
+              ('MULTI_SELECT', 'None', 'None', False), ('TEXTAREA', 'Comments', None, False)),
+        ]),
+    ]
+
+
 # key, study, type, version, active, nickname, created, creator, header, sections
 TEMPLATES = [
     ('A_PSV', 1, 'PSV', 1, True, 'Initial release', '2026-02-16T10:30:00', GRACE, header_config(True, site_no=False), psv_sections(True)),
@@ -491,6 +555,8 @@ TEMPLATES = [
     ('B_IMV2', 2, 'IMV', 2, True, 'Added lab/imaging upload checks and next-visit date', '2026-07-20T14:00:00', DANIEL,
      header_config(False), imv_sections(lab=True, images=True, next_visit=True)),
     ('B_COV', 2, 'COV', 1, True, 'Initial release', '2026-06-30T14:30:00', DANIEL, header_config(False), cov_sections()),
+    ('B_IPMV', 2, 'IPMV', 1, True, 'Initial release', '2026-08-25T10:00:00', DANIEL, ipmv_header_config(),
+     ipmv_sections()),
 
     ('C_PSV', 3, 'PSV', 1, True, 'Initial release', '2025-01-13T10:00:00', RACHEL, header_config(False, site_no=False), psv_sections(False)),
     ('C_SIV', 3, 'SIV', 1, True, 'Initial release', '2025-02-24T13:15:00', RACHEL, header_config(False), siv_sections()),
@@ -621,6 +687,7 @@ DEFAULTS = {
         'imv_site_review': ('Y', 'Findings and follow-up items were reviewed with the study coordinator.'),
         'imv_next_visit': ('Y', None, None),
     },
+    'IPMV': {},
     'COV': {
         'cov_plan': ('Y', 'The close-out visit was conducted in accordance with the monitoring plan.'),
         'cov_icf': ('Y', 'Original signed ICFs for all subjects and versions were present with no errors.'),
@@ -1769,6 +1836,72 @@ def sql(v):
     return "'" + s + "'"
 
 
+# ===== Study 2 — IP Monitoring Visit (IPMV) =====
+# 사이트가 아니라 약국 방문 — 약국 하나가 여러 사이트의 IP 를 조제. 작성은 IP Monitor(Hannah), 리뷰는 PM → PD
+IPMV_PHARMACY = 'Northgate Compounding Pharmacy'
+IPMV_LOCATION = IPMV_PHARMACY + ' – Sites 01, 02, 03\n1180 Mill Pond Road, Ramsey, NJ 07446'
+IPMV_ATTENDEES = [(IPMV_PHARMACY, 'Lena Park', 'CPhT / Unblinded Pharmacy Technician', False)]
+COMMENTS = '["Comments"]'
+COMMENTS_AND_ACTION = '["Comments","Action Item Identified"]'
+
+report(
+    study=2, site=None, type='IPMV', template='B_IPMV', visit_type='ON_SITE', visit_date='2026-09-15',
+    location=IPMV_LOCATION, attendees=IPMV_ATTENDEES,
+    answers={
+        'ipmv_snapshot': ([
+            ('03-002', 'R001', 'X', 'X', 'X', 'V2 used vials were discarded by the lab.'),
+            ('03-003', 'R002', 'X', 'X', 'X'),
+            ('03-004', 'R003', 'X', 'X', 'X', 'Used vials V2 and V4 were discarded by the lab.\n'
+                                              'The V3 box was damaged; the used vial was kept in the plastic bag.'),
+            ('04-002', 'R004', 'X', 'N/A', 'N/A'),
+            ('04-003', 'R005', 'X', 'N/A', 'N/A'),
+            ('03-006', 'R006', 'X', 'N/A', 'N/A'),
+            ('07-001', 'R007', 'N/A', 'N/A', 'N/A'),
+        ],),
+        'ipmv_records': ('Yes', COMMENTS, 'Since this was the first monitoring visit, the Monitor reviewed all '
+                                          'available documents and confirmed that all records were complete and accurate.'),
+        'ipmv_accountability': ('Yes', COMMENTS, 'Some used vials were discarded by the lab. However, reconciliation '
+                                                 'confirmed correct IP preparation per the assigned randomization number.'),
+        'ipmv_storage': ('Yes', COMMENTS_AND_ACTION, 'Minor, short-term excursions occurred during stocking and '
+                                                     'restocking activities.'),
+        'ipmv_handling': ('Yes', None, 'The Monitor reviewed the IP preparation records against the Master '
+                                       'Randomization List and relevant documents, and found no issues.'),
+        'ipmv_blinding': ('Yes',),
+        'ipmv_filing': ('Yes',),
+        'ipmv_overall': (None, 'The pharmacy recommended using coated labels for future vials. Before compounding, '
+                               'the cleanroom is wiped with alcohol, which may cause the label to fade.\n\n'
+                               'Although the pharmacy was instructed to retain only the DP-A vial after compounding, '
+                               'other used vials and boxes were also retained. This will be followed up with the '
+                               'pharmacy and re-reviewed at the next visit.'),
+    },
+    actions=[
+        AI('ipmv1_temp', '2026-09-15', 'Confirm the details and circumstances of the storage temperature excursion, '
+                                       'including how it was managed, and assess whether it had any impact on the IP.',
+           None, 'Site'),
+        AI('ipmv1_retain', '2026-09-15', 'Reinstruct the pharmacy that only the DP-A vial should be retained after '
+                                         'IP compounding, labeled with the IP lot number; all other used vials and '
+                                         'boxes should be discarded.', None, 'KCRN'),
+    ],
+    events=approved_flow(HANNAH, DANIEL, '2026-09-16T09:00:00', '2026-09-23T16:06:00',
+                         '2026-09-24T08:40:00', '2026-09-24T10:11:00'),
+)
+
+# 작성 중 — Snapshot 만 채운 초안 (IP Monitor 가 이어서 작성)
+report(
+    study=2, site=None, type='IPMV', template='B_IPMV', visit_type='ON_SITE', visit_date='2026-11-12',
+    location=IPMV_LOCATION, attendees=IPMV_ATTENDEES,
+    only=['ipmv_snapshot'],
+    answers={
+        'ipmv_snapshot': ([
+            ('03-002', 'R001', 'X', 'X', 'X'),
+            ('04-002', 'R004', 'X', 'X', 'N/A'),
+            ('07-001', 'R007', 'X', 'N/A', 'N/A', 'First dose prepared on 3 Nov 2026.'),
+        ],),
+    },
+    events=[('CREATED', '2026-11-13T09:30:00', HANNAH, None)],
+    draft_saved='2026-11-13T11:05:00',
+)
+
 class Table:
     def __init__(self, name, cols):
         self.name, self.cols, self.rows = name, cols, []
@@ -1803,6 +1936,19 @@ def validate(ftype, response, value):
         date.fromisoformat(value)
     elif ftype == 'NUMBER':
         value = str(int(value))
+    elif ftype == 'TABLE':
+        # 행은 열 순서대로의 튜플 — 앱이 저장하는 모양({"c1": …})으로, 빈 칸은 뺌
+        columns = response
+        rows = []
+        for row in value:
+            assert len(row) <= len(columns), row
+            cells = {c['key']: v for c, v in zip(columns, row) if v not in (None, '')}
+            for c in columns:
+                if c['key'] in cells and c['type'] == 'SELECT':
+                    assert cells[c['key']] in c['choices'], (cells[c['key']], c)
+            if cells:
+                rows.append(cells)
+        value = json.dumps(rows, ensure_ascii=False, separators=(',', ':')) if rows else None
     return value
 
 
@@ -1813,10 +1959,10 @@ def build():
         user.add(uid, name, email, PASSWORD_HASH, role, title, True, USERS_CREATED, None if uid == ADMIN else ADMIN)
 
     study = Table('study', ['id', 'protocol_no', 'title', 'sponsor', 'project_cd', 'drug', 'study_population',
-                            'comments', 'status', 'create_dttm', 'create_user_id'])
+                            'comments', 'status', 'ip_monitor_id', 'create_dttm', 'create_user_id'])
     for s in STUDIES:
         study.add(s['id'], s['protocol_no'], s['title'], s['sponsor'], s['project_cd'], s['drug'], s['population'],
-                  s['comments'], 'active', s['created'], ADMIN)
+                  s['comments'], 'active', IP_MONITORS.get(s['id']), s['created'], ADMIN)
 
     site = Table('site', ['id', 'site_name', 'site_address', 'stage', 'status', 'create_dttm',
                           'create_user_id'])
@@ -1848,8 +1994,8 @@ def build():
     question = Table('template_question', ['id', 'template_id', 'section_id', 'question_text', 'order_index',
                                            'is_deleted', 'create_dttm', 'create_user_id'])
     field = Table('template_question_field', ['id', 'question_id', 'field_label', 'answer_type', 'response',
-                                              'order_index', 'is_required', 'is_deleted', 'create_dttm',
-                                              'create_user_id'])
+                                              'table_columns', 'order_index', 'is_required', 'is_deleted',
+                                              'create_dttm', 'create_user_id'])
     template_ids, template_fields = {}, {}
     sec_id = q_id = f_id = 0
     for tid, (key, st, rtype, ver, active, nickname, created, creator, header, sections) in enumerate(TEMPLATES, 1):
@@ -1866,10 +2012,14 @@ def build():
                 q_order += 1
                 question.add(q_id, tid, sec_id, text, q_order, False, created, creator)
                 fields_by_q[qkey] = []
-                for f_order, (ftype, label, response, required) in enumerate(fields):
+                for f_order, (ftype, label, response, required, *rest) in enumerate(fields):
                     f_id += 1
-                    field.add(f_id, q_id, label, ftype, response, f_order, required, False, created, creator)
-                    fields_by_q[qkey].append((f_id, ftype, response))
+                    columns = rest[0] if rest else None
+                    field.add(f_id, q_id, label, ftype, response,
+                              json.dumps(columns, ensure_ascii=False, separators=(',', ':')) if columns else None,
+                              f_order, required, False, created, creator)
+                    # 표는 선택지 대신 열 정의로 검사
+                    fields_by_q[qkey].append((f_id, ftype, columns if ftype == 'TABLE' else response))
 
     # ── reports
     rpt = Table('report', ['id', 'study_id', 'site_id', 'cra_id', 'co_monitor_id', 'report_type', 'template_id',
@@ -1900,7 +2050,8 @@ def build():
         st, sid, rtype = r['study'], r['site'], r['type']
         tkey = r['template']
         assert TEMPLATES[template_ids[tkey] - 1][1] == st and TEMPLATES[template_ids[tkey] - 1][2] == rtype, tkey
-        cra = cra_of[(st, sid)]
+        # IPMV 는 사이트가 없고 작성자는 스터디 IP Monitor
+        cra = IP_MONITORS[st] if sid is None else cra_of[(st, sid)]
         # 앱과 같은 규칙 — 번호 없는 사이트는 PSV 만
         assert (st, sid) not in CANDIDATE_SITES or rtype == 'PSV', (st, sid, rtype)
         vkey = (st, sid, rtype)
@@ -1931,7 +2082,7 @@ def build():
         if r.get('draft_saved'):
             last_dt = t(r['draft_saved'])
 
-        location = r.get('location') or SITE_ADDRESS[sid]
+        location = r.get('location') or SITE_ADDRESS[sid]   # IPMV 는 location 필수
         rpt.add(rid, st, sid, cra, r.get('co_monitor'), rtype, template_ids[tkey], versions[vkey], r['visit_type'],
                 status, d(r['visit_date']), d(r.get('visit_end_date')), location, r.get('additional'),
                 approved_by, reviewer, submitted_at, approved_at, created, last_dt, cra, last_actor)
@@ -1973,6 +2124,15 @@ def build():
         # 조치 항목 — 처음 나온 key 는 트래커 항목을 새로 만듦
         report_items = []
         for order, it in enumerate(r.get('actions', [])):
+            if sid is None:
+                # IPMV — 사이트 트래커가 없어 리포트 안에만 둠
+                row = dict(identifiedDate=it['identified'], description=it['desc'], interimDescription=it['interim'],
+                           assignedTo=it['assigned'], status=it['status'], resolvedDate=it['resolved'])
+                report_items.append(row)
+                item_id += 1
+                report_item.add(item_id, rid, d(row['identifiedDate']), row['description'], row['interimDescription'],
+                                row['assignedTo'], row['status'], d(row['resolvedDate']), None, order, created, cra)
+                continue
             tk = (st, sid, it['key'])
             if tk not in tracker:
                 assert it['identified'] and it['desc'], (rid, it['key'])
