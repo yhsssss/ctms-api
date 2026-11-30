@@ -89,7 +89,7 @@ public class ReportController {
                         .map(a -> new ReportService.AnswerInput(a.fieldId(), a.value()))
                         .toList() : List.of(),
                 req.attendees() != null ? req.attendees().stream()
-                        .map(a -> new ReportService.AttendeeInput(a.organization(), a.name(), a.title()))
+                        .map(a -> new ReportService.AttendeeInput(a.organization(), a.name(), a.title(), a.remote()))
                         .toList() : List.of(),
                 req.actionItems() != null ? req.actionItems().stream()
                         .map(i -> new ReportService.ActionItemInput(i.sourceItemId(),
@@ -252,7 +252,8 @@ public class ReportController {
             String changeReason) {
         /** fieldId는 템플릿 조회 응답의 question.fields[].id */
         public record AnswerInput(Long fieldId, String value) {}
-        public record AttendeeInput(String organization, String name, String title) {}
+        /** remote 를 빼고 보내면 false — On-site 방문에 원격으로 들어온 사람만 true */
+        public record AttendeeInput(String organization, String name, String title, boolean remote) {}
         /** 트래커에서 가져온 사본이면 sourceItemId 를 그대로 돌려보내야 중복 등록이 안 됨 */
         public record ActionItemInput(Long sourceItemId, LocalDate identifiedDate, String description,
                                       String interimDescription, String assignedTo,
@@ -322,7 +323,7 @@ public class ReportController {
 
         /** questionId는 프론트에서 질문 단위로 묶기 위한 것 — 저장 키는 fieldId임 */
         public record AnswerDto(Long questionId, Long fieldId, String fieldLabel, String value) {}
-        public record AttendeeDto(String organization, String name, String title) {}
+        public record AttendeeDto(String organization, String name, String title, boolean remote) {}
         public record ActionItemDto(Long sourceItemId, String identifiedDate, String description,
                                     String interimDescription, String assignedTo,
                                     String status, String resolvedDate) {}
@@ -364,7 +365,7 @@ public class ReportController {
                             a.getField().getQuestion().getId(), a.getField().getId(),
                             a.getField().getFieldLabel(), a.getValue())).toList(),
                     attendees.stream().map(a -> new AttendeeDto(
-                            a.getOrganization(), a.getName(), a.getTitle())).toList(),
+                            a.getOrganization(), a.getName(), a.getTitle(), a.isRemote())).toList(),
                     actionItems.stream().map(i -> new ActionItemDto(
                             i.getSourceItem() != null ? i.getSourceItem().getId() : null,
                             i.getIdentifiedDate() != null ? i.getIdentifiedDate().toString() : null,

@@ -317,6 +317,7 @@ CREATE TABLE `report_attendee` (
     `organization`     VARCHAR(300)    NULL,
     `name`             VARCHAR(100)    NOT NULL,
     `title`            VARCHAR(100)    NULL,
+    `is_remote`        TINYINT(1)      NOT NULL DEFAULT 0            COMMENT '원격 참석 (On-site 방문에 Teams 등으로 들어온 사람)',
     `create_dttm`      DATETIME(6)     NOT NULL,
     `create_user_id`   BIGINT          NULL,
     PRIMARY KEY (`id`),

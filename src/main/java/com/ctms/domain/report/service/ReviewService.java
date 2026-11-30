@@ -238,7 +238,7 @@ public class ReviewService {
             wideRow(b, "Visit Location", esc(orNa(report.getVisitLocation())));
         }
         if (on(cfg, "tripInfo", "visitAttendees")) {
-            wideRow(b, "Visit Attendees", attendeesHtml(report.getId()));
+            wideRow(b, "Visit Attendees", attendeesHtml(report));
         }
         b.append("</table>");
 
@@ -407,10 +407,12 @@ public class ReviewService {
     /**
      * 참석자를 기관별로 묶어 Trip Information 안의 한 칸에 넣음.
      * 기관명 아래에 "이름 / 직함" 불릿 — 실제 보고서 양식과 같은 모양.
+     * On-site 방문에 원격으로 들어온 사람은 직함 뒤에 "(Remote)". 방문 전체가 Remote 면 모두 원격이라 붙이지 않음
      */
-    private String attendeesHtml(Long reportId) {
-        var attendees = attendeeRepository.findByReportId(reportId);
+    private String attendeesHtml(Report report) {
+        var attendees = attendeeRepository.findByReportId(report.getId());
         if (attendees.isEmpty()) return "N/A";
+        boolean markRemote = report.getVisitType() != VisitType.REMOTE;
 
         // 입력 순서를 유지해야 기관 순서가 작성자 의도대로 나옴
         Map<String, List<ReportAttendee>> byOrg = attendees.stream()
@@ -428,6 +430,7 @@ public class ReviewService {
                     .append(esc(m.getName()))
                     .append(m.getTitle() != null && !m.getTitle().isBlank()
                             ? " / " + esc(m.getTitle()) : "")
+                    .append(markRemote && m.isRemote() ? " (Remote)" : "")
                     .append("</li>"));
             html.append("</ul>");
         });

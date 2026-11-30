@@ -660,17 +660,14 @@ CRO_ORG = 'KCRN Research, Inc. (CRO)'
 
 
 def attendees(site_id, site_names, cro_names, sponsor_study=None, sponsor_names=(), remote=()):
-    """이름만 받아 기관/직함을 붙임. remote 에 든 이름은 직함 뒤에 (Remote)"""
-    def title(name, base):
-        return base + ' (Remote)' if name in remote else base
-
-    out = [(site_org(site_id), n, title(n, SITE_PEOPLE[site_id][n])) for n in site_names]
+    """이름만 받아 기관/직함을 붙임. remote 에 든 이름은 원격 참석 (report_attendee.is_remote)"""
+    out = [(site_org(site_id), n, SITE_PEOPLE[site_id][n], n in remote) for n in site_names]
     cro_titles = dict(USER_TITLE, **{'Hana Ryu': 'Project Associate'})
-    out += [(CRO_ORG, n, title(n, cro_titles[n])) for n in cro_names]
+    out += [(CRO_ORG, n, cro_titles[n], n in remote) for n in cro_names]
     if sponsor_study:
         sponsor = STUDY[sponsor_study]['sponsor'] + ' (Sponsor)'
         people = dict(SPONSOR_PEOPLE[sponsor_study])
-        out += [(sponsor, n, title(n, people[n])) for n in sponsor_names]
+        out += [(sponsor, n, people[n], n in remote) for n in sponsor_names]
     return out
 
 
@@ -1866,8 +1863,8 @@ def build():
                            'update_dttm', 'create_user_id', 'update_user_id'])
     answer = Table('report_answer', ['id', 'report_id', 'field_id', 'value', 'create_dttm', 'update_dttm',
                                      'create_user_id'])
-    attendee = Table('report_attendee', ['id', 'report_id', 'organization', 'name', 'title', 'create_dttm',
-                                         'create_user_id'])
+    attendee = Table('report_attendee', ['id', 'report_id', 'organization', 'name', 'title', 'is_remote',
+                                         'create_dttm', 'create_user_id'])
     history = Table('report_history', ['id', 'report_id', 'actor_id', 'action', 'from_status', 'to_status',
                                        'comment_text', 'create_dttm', 'create_user_id'])
     snapshot = Table('report_snapshot', ['id', 'report_id', 'seq', 'payload', 'create_dttm', 'create_user_id'])
@@ -1951,9 +1948,9 @@ def build():
             answer.add(ans_id, rid, fid, v, answer_time, last_dt, cra)
 
         people = r['attendees']
-        for org, name, title in people:
+        for org, name, title, is_remote in people:
             att_id += 1
-            attendee.add(att_id, rid, org, name, title, created, cra)
+            attendee.add(att_id, rid, org, name, title, is_remote, created, cra)
 
         # 조치 항목 — 처음 나온 key 는 트래커 항목을 새로 만듦
         report_items = []
@@ -1988,7 +1985,8 @@ def build():
                     'coMonitorName': USER_NAME[r['co_monitor']] if r.get('co_monitor') else None,
                 },
                 'answers': {str(fid): v for fid, v in sorted(values.items())},
-                'attendees': [{'organization': o, 'name': n, 'title': ti} for o, n, ti in people],
+                'attendees': [{'organization': o, 'name': n, 'title': ti, 'remote': rm}
+                              for o, n, ti, rm in people],
                 'actionItems': report_items,
             }
             snap_id += 1

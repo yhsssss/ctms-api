@@ -237,11 +237,13 @@ public class ReportService {
         answerRepository.findByReportId(report.getId())
                 .forEach(a -> answers.put(String.valueOf(a.getField().getId()), a.getValue()));
 
-        List<Map<String, String>> attendees = attendeeRepository.findByReportId(report.getId()).stream()
-                .map(a -> Map.of(
+        // remote 는 이번에 추가됨 — 예전 제출본에는 없으므로 화면은 없으면 false 로 봄
+        List<Map<String, Object>> attendees = attendeeRepository.findByReportId(report.getId()).stream()
+                .map(a -> Map.<String, Object>of(
                         "organization", String.valueOf(a.getOrganization()),
                         "name", String.valueOf(a.getName()),
-                        "title", String.valueOf(a.getTitle())))
+                        "title", String.valueOf(a.getTitle()),
+                        "remote", a.isRemote()))
                 .toList();
 
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -580,7 +582,7 @@ public class ReportService {
     private void saveAttendees(Report report, List<AttendeeInput> attendees) {
         attendeeRepository.deleteByReportId(report.getId());
         attendees.forEach(a -> attendeeRepository.save(
-                ReportAttendee.of(report, a.organization(), a.name(), a.title())));
+                ReportAttendee.of(report, a.organization(), a.name(), a.title(), a.remote())));
     }
 
     /**
@@ -599,7 +601,7 @@ public class ReportService {
         }
     }
 
-    public record AttendeeInput(String organization, String name, String title) {}
+    public record AttendeeInput(String organization, String name, String title, boolean remote) {}
     /** sourceItemId 가 있으면 트래커에서 가져온 사본, 없으면 리포트에서 새로 적은 것 */
     public record ActionItemInput(Long sourceItemId, LocalDate identifiedDate, String description,
                                   String interimDescription, String assignedTo,
