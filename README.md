@@ -44,6 +44,9 @@ docker compose restart app
 `spring.config.import: optional:file:.env[.properties]`. Real environment variables still win over `.env`, so
 servers are unaffected. Lines must be plain `KEY=VALUE` (no `export`, no quotes). Spring drops backslashes, so
 leave server-only values with backslashes (`TRUSTED_PROXIES`) out of a local `.env`.
+Keep `STORAGE_LOCAL_BASE_PATH` and `PDF_LOGO_PATH` relative (`./uploads`, `./branding/logo.png`, as in
+`.env.example`): a container path such as `/app/uploads` cannot be created on a Mac and the app fails to start
+("Storage directory initialization failed").
 The app clock is fixed to `America/New_York` in `CtmsApplication` (stored timestamps match the servers even on a
 PC in another time zone).
 
