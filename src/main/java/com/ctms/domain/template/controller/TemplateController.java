@@ -252,7 +252,7 @@ public class TemplateController {
                         bank.getFields().stream()
                                 .sorted(Comparator.comparingInt(QuestionBankField::getOrderIndex))
                                 .map(f -> new TemplateService.FieldInput(null, f.getFieldLabel(),
-                                        f.getAnswerType(), f.getResponse(), f.isRequired()))
+                                        f.getAnswerType(), f.getResponse(), null, f.isRequired()))
                                 .toList()))
                 .map(q -> QuestionResponse.from(q, templateService.getFields(q.getId())))
                 .toList();
@@ -277,6 +277,7 @@ public class TemplateController {
             String fieldLabel,          // 입력칸이 하나뿐이면 null
             @NotNull AnswerType answerType,
             String response,            // e.g. "Y,N,N/A" — SELECT 계열만
+            List<TableColumn> tableColumns,   // TABLE 만 — 열 이름·종류·선택지. key 는 서버가 매김
             boolean isRequired) {}
 
     public record QuestionRequest(
@@ -288,7 +289,8 @@ public class TemplateController {
         List<TemplateService.FieldInput> toFieldInputs() {
             return fields.stream()
                     .map(f -> new TemplateService.FieldInput(
-                            f.id(), f.fieldLabel(), f.answerType(), f.response(), f.isRequired()))
+                            f.id(), f.fieldLabel(), f.answerType(), f.response(), f.tableColumns(),
+                            f.isRequired()))
                     .toList();
         }
     }
@@ -314,11 +316,13 @@ public class TemplateController {
 
     public record FieldResponse(Long id, String fieldLabel, AnswerType answerType,
                                 String response, List<String> choices,
+                                /** TABLE 만 — 그 밖에는 빈 목록 */
+                                List<TableColumn> tableColumns,
                                 int orderIndex, boolean isRequired) {
         static FieldResponse from(TemplateQuestionField f) {
             return new FieldResponse(
                     f.getId(), f.getFieldLabel(), f.getAnswerType(),
-                    f.getResponse(), f.choices(),
+                    f.getResponse(), f.choices(), f.columns(),
                     f.getOrderIndex(), f.isRequired());
         }
     }

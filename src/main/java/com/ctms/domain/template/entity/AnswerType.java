@@ -16,7 +16,12 @@ public enum AnswerType {
     /** ISO 날짜 yyyy-MM-dd */
     DATE,
     /** 숫자 */
-    NUMBER;
+    NUMBER,
+    /**
+     * 표 — 열은 템플릿에서 정하고(table_columns), 리포트에서 행을 추가하며 채움.
+     * 저장값은 행 목록 JSON (e.g. [{"c1":"01-002","c3":"X"}])
+     */
+    TABLE;
 
     public boolean isSelect() {
         return this == SINGLE_SELECT || this == MULTI_SELECT;

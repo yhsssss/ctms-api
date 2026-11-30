@@ -87,6 +87,7 @@ public enum ErrorCode {
     REPORT_LOCKED_FOR_REVIEW(HttpStatus.CONFLICT, "This report is under review. Withdraw the submission to edit it."),
     CHANGE_REASON_REQUIRED(HttpStatus.BAD_REQUEST, "A reason is required when editing a report that is under review"),
     REVISION_COMMENT_REQUIRED(HttpStatus.BAD_REQUEST, "Explain what needs to be revised before sending the report back"),
+    TABLE_COLUMNS_INVALID(HttpStatus.BAD_REQUEST, "A table needs at least one column, and every column needs a name and a valid type"),
     REPORT_EDIT_CONFLICT(HttpStatus.CONFLICT, "Someone else saved this report while you were editing. Reload it and apply your changes again."),
 
     // Review workflow — CRA → PM/PA → PD

@@ -11,6 +11,7 @@ import com.ctms.domain.report.repository.ReportAttendeeRepository;
 import com.ctms.domain.report.repository.ReportRepository;
 import com.ctms.domain.template.entity.AnswerType;
 import com.ctms.domain.template.entity.ReportTemplate;
+import com.ctms.domain.template.entity.TableColumn;
 import com.ctms.domain.template.entity.TemplateQuestion;
 import com.ctms.domain.template.entity.TemplateQuestionField;
 import com.ctms.domain.template.entity.TemplateSection;
@@ -259,6 +260,9 @@ public class ReviewService {
               .qtext { margin: 0; }
               .narr { margin: 6px 0 0; font-style: italic; color: #1f4e9c; }
               .narr-label { margin: 6px 0 0; font-size: 11px; color: #666; }
+              table.grid { margin: 6px 0 0; width: 100%; }
+              table.grid th, table.grid td { font-size: 10.5px; padding: 3px 5px; text-align: center; }
+              table.grid td.long { text-align: left; }
               ul { margin: 0 0 6px; padding-left: 18px; }
               li { margin: 1px 0; }
             </style>
@@ -557,18 +561,23 @@ public class ReviewService {
             StringBuilder response = new StringBuilder();
             // 라벨은 Response 칸에 값이 둘 이상일 때만 의미가 있음 (서술 칸은 제외)
             long valueFieldCount = rows.stream()
-                    .filter(a -> a.getField().getAnswerType() != AnswerType.TEXTAREA)
+                    .filter(a -> !isFullWidth(a.getField().getAnswerType()))
                     .count();
             for (var a : rows) {
                 var field = a.getField();
-                if (field.getAnswerType() == AnswerType.TEXTAREA) {
+                if (isFullWidth(field.getAnswerType())) {
                     // 긴 서술은 질문 아래에. 입력칸이 여럿이면 라벨을 앞에 붙임
                     if (field.getFieldLabel() != null && !field.getFieldLabel().isBlank()) {
                         narrative.append("<p class=\"narr-label\">")
                                  .append(esc(field.getFieldLabel())).append("</p>");
                     }
-                    narrative.append("<p class=\"narr\">")
-                             .append(displayValue(field, a.getValue())).append("</p>");
+                    // <p> 안에는 표를 넣을 수 없어 표는 그대로 붙임
+                    if (field.getAnswerType() == AnswerType.TABLE) {
+                        narrative.append(displayValue(field, a.getValue()));
+                    } else {
+                        narrative.append("<p class=\"narr\">")
+                                 .append(displayValue(field, a.getValue())).append("</p>");
+                    }
                 } else {
                     boolean labelled = valueFieldCount > 1
                             && field.getFieldLabel() != null && !field.getFieldLabel().isBlank();
@@ -654,8 +663,35 @@ public class ReviewService {
     }
 
     /** 저장값을 사람이 읽는 형태로. MULTI_SELECT 는 JSON 배열, DATE 는 ISO 로 저장됨 */
+    /** 긴 서술과 표는 Response 칸에 넣지 않고 질문 아래에 전체 폭으로 깖 */
+    private static boolean isFullWidth(AnswerType type) {
+        return type == AnswerType.TEXTAREA || type == AnswerType.TABLE;
+    }
+
+    /** TABLE 답변 — 템플릿의 열 순서대로 머리줄, 저장된 행마다 한 줄 */
+    private String tableHtml(TemplateQuestionField field, String raw) {
+        var columns = field.columns();
+        StringBuilder t = new StringBuilder("<table class=\"grid\"><tr>");
+        columns.forEach(c -> t.append("<th>").append(esc(c.label())).append("</th>"));
+        t.append("</tr>");
+        for (var row : TableColumn.parseRows(raw)) {
+            t.append("<tr>");
+            for (var c : columns) {
+                String v = row.get(c.key());
+                t.append(TableColumn.TEXTAREA.equals(c.type()) ? "<td class=\"long\">" : "<td>")
+                 .append(v != null ? esc(v).replace("\n", "<br/>") : "")
+                 .append("</td>");
+            }
+            t.append("</tr>");
+        }
+        return t.append("</table>").toString();
+    }
+
     private String displayValue(TemplateQuestionField field, String raw) {
         if (raw == null || raw.isBlank()) return "<span class=\"empty\">—</span>";
+        if (field.getAnswerType() == AnswerType.TABLE) {
+            return tableHtml(field, raw);
+        }
         if (field.getAnswerType() == AnswerType.MULTI_SELECT) {
             try {
                 List<String> picked = objectMapper.readValue(raw, new TypeReference<List<String>>() {});

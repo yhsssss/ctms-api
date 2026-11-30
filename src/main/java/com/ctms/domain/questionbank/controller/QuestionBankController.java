@@ -76,7 +76,7 @@ public class QuestionBankController {
         List<TemplateService.FieldInput> toFieldInputs() {
             return fields.stream()
                     .map(f -> new TemplateService.FieldInput(
-                            null, f.fieldLabel(), f.answerType(), f.response(), f.isRequired()))
+                            null, f.fieldLabel(), f.answerType(), f.response(), null, f.isRequired()))
                     .toList();
         }
     }

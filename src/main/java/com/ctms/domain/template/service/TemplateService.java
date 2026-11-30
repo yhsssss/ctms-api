@@ -10,6 +10,7 @@ import com.ctms.domain.study.repository.StudyRepository;
 import com.ctms.domain.template.entity.AnswerType;
 import com.ctms.domain.template.entity.ReportTemplate;
 import com.ctms.domain.template.entity.TemplateQuestion;
+import com.ctms.domain.template.entity.TableColumn;
 import com.ctms.domain.template.entity.TemplateQuestionField;
 import com.ctms.domain.template.entity.TemplateSection;
 import com.ctms.domain.template.repository.*;
@@ -301,7 +302,7 @@ public class TemplateService {
      * 순서는 리스트 순서를 그대로 씀.
      */
     public record FieldInput(Long id, String fieldLabel, AnswerType answerType,
-                             String response, boolean isRequired) {}
+                             String response, List<TableColumn> tableColumns, boolean isRequired) {}
 
     @Transactional
     public TemplateQuestion addQuestion(Long templateId, Long sectionId, String label,
@@ -353,7 +354,8 @@ public class TemplateService {
             if (in.id() != null) {
                 TemplateQuestionField field = byId.get(in.id());
                 if (field == null) throw new BusinessException(ErrorCode.QUESTION_FIELD_NOT_FOUND);
-                field.update(in.fieldLabel(), in.answerType(), in.response(), order, in.isRequired());
+                field.update(in.fieldLabel(), in.answerType(), in.response(), tableColumnsJson(in), order,
+                        in.isRequired());
                 kept.add(field.getId());
             } else {
                 fieldRepository.save(TemplateQuestionField.builder()
@@ -361,6 +363,7 @@ public class TemplateService {
                         .fieldLabel(in.fieldLabel())
                         .answerType(in.answerType())
                         .response(TemplateQuestionField.normalizeResponse(in.answerType(), in.response()))
+                        .tableColumns(tableColumnsJson(in))
                         .orderIndex(order)
                         .isRequired(in.isRequired())
                         .isDeleted(false)
@@ -382,6 +385,11 @@ public class TemplateService {
         }
     }
 
+    /** TABLE 이면 열을 검사해 JSON 으로, 아니면 null */
+    private static String tableColumnsJson(FieldInput in) {
+        return in.answerType() == AnswerType.TABLE ? TableColumn.normalize(in.tableColumns()) : null;
+    }
+
     /** 템플릿 복사 시 질문에 딸린 입력칸까지 같이 복사 */
     private void copyFields(TemplateQuestion source, TemplateQuestion target) {
         for (TemplateQuestionField f :
@@ -391,6 +399,7 @@ public class TemplateService {
                     .fieldLabel(f.getFieldLabel())
                     .answerType(f.getAnswerType())
                     .response(f.getResponse())
+                    .tableColumns(f.getTableColumns())
                     .orderIndex(f.getOrderIndex())
                     .isRequired(f.isRequired())
                     .isDeleted(false)

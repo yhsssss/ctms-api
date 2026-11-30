@@ -17,6 +17,7 @@ import com.ctms.domain.study.entity.StudySite;
 import com.ctms.domain.study.repository.StudyMemberRepository;
 import com.ctms.domain.study.repository.StudySiteRepository;
 import com.ctms.domain.template.entity.ReportTemplate;
+import com.ctms.domain.template.entity.TableColumn;
 import com.ctms.domain.template.entity.TemplateQuestionField;
 import com.ctms.domain.template.repository.ReportTemplateRepository;
 import com.ctms.domain.template.repository.TemplateQuestionFieldRepository;
@@ -623,6 +624,8 @@ public class ReportService {
                 }
             }
             case TEXT, TEXTAREA -> { /* 형식 제약 없음 */ }
+            // 빈 행은 버리고, 남는 행이 없으면 미입력(null) — 필수 검사에서 빠진 칸으로 잡힘
+            case TABLE -> { return TableColumn.normalizeRows(field.columns(), trimmed); }
         }
         return trimmed;
     }

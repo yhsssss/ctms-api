@@ -5,6 +5,7 @@ import com.ctms.common.exception.ErrorCode;
 import com.ctms.domain.questionbank.entity.QuestionBank;
 import com.ctms.domain.questionbank.repository.QuestionBankRepository;
 import com.ctms.domain.template.service.TemplateService;
+import com.ctms.domain.template.entity.AnswerType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,7 +63,8 @@ public class QuestionBankService {
             throw new BusinessException(ErrorCode.INVALID_INPUT);
         }
         for (TemplateService.FieldInput f : fields) {
-            if (f.answerType() == null) {
+            // 표는 열 정의를 뱅크에 둘 곳이 없어 템플릿에서 직접 만듦
+            if (f.answerType() == null || f.answerType() == AnswerType.TABLE) {
                 throw new BusinessException(ErrorCode.ANSWER_TYPE_INVALID);
             }
             if (f.answerType().isSelect() && (f.response() == null || f.response().isBlank())) {

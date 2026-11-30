@@ -39,6 +39,10 @@ public class TemplateQuestionField extends BaseEntity {
     @Column(name = "response", length = 500)
     private String response;
 
+    /** TABLE 입력칸의 열 정의 JSON ({@link TableColumn} 목록). TABLE 이 아니면 null */
+    @Column(name = "table_columns", columnDefinition = "TEXT")
+    private String tableColumns;
+
     @Column(name = "order_index", nullable = false)
     private int orderIndex;
 
@@ -50,16 +54,22 @@ public class TemplateQuestionField extends BaseEntity {
     @Column(name = "is_deleted", nullable = false)
     private boolean isDeleted = false;
 
-    public void update(String fieldLabel, AnswerType answerType, String response,
+    public void update(String fieldLabel, AnswerType answerType, String response, String tableColumns,
                        int orderIndex, boolean isRequired) {
         this.fieldLabel = fieldLabel;
         this.answerType = answerType;
         this.response = normalizeResponse(answerType, response);
+        this.tableColumns = answerType == AnswerType.TABLE ? tableColumns : null;
         this.orderIndex = orderIndex;
         this.isRequired = isRequired;
     }
 
     public void softDelete() { this.isDeleted = true; }
+
+    /** TABLE 입력칸의 열. TABLE 이 아니면 빈 목록 */
+    public List<TableColumn> columns() {
+        return answerType == AnswerType.TABLE ? TableColumn.parse(tableColumns) : List.of();
+    }
 
     /** 선택지 목록. SELECT 계열이 아니거나 비어 있으면 빈 리스트 */
     public List<String> choices() {
