@@ -9,6 +9,11 @@ server:
       trusted-proxies: ${TRUSTED_PROXIES:}
 
 spring:
+  # 실행 폴더의 .env 를 설정으로 읽는다 (2026-11-30) — 로컬에서 ./gradlew bootRun · IntelliJ 실행만으로 .env 값이 적용되게.
+  # 없으면 건너뛴다(optional). 서버처럼 환경변수가 있으면 환경변수가 .env 보다 우선한다 (회사서버·개발서버 동작은 그대로).
+  # .env 는 KEY=VALUE 줄만 읽는다 (export·따옴표 없이). git 에는 올리지 않는다 (.gitignore)
+  config:
+    import: optional:file:.env[.properties]
   datasource:
     # connectTimeout: 접속 시도 상한, socketTimeout: 쿼리 응답 대기 상한 (원격 cPanel DB 에서 네트워크가 멈추면 요청이 끝없이 기다리지 않게)
     url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:ctms}?serverTimezone=${DB_TIMEZONE:Asia/Seoul}&characterEncoding=UTF-8&connectTimeout=5000&socketTimeout=${DB_SOCKET_TIMEOUT_MS:60000}

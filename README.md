@@ -38,6 +38,24 @@ docker compose restart app
 > JPA runs with `ddl-auto: validate`. If `schema.sql` and the entities disagree, the app refuses to start —
 > re-apply `schema.sql` after every schema change.
 
+### Running the API without Docker
+
+`./gradlew bootRun` (or IntelliJ's run button) reads `.env` from the working directory (`ctms_api/`) by itself —
+`spring.config.import: optional:file:.env[.properties]`. Real environment variables still win over `.env`, so
+servers are unaffected. Lines must be plain `KEY=VALUE` (no `export`, no quotes). Spring drops backslashes, so
+leave server-only values with backslashes (`TRUSTED_PROXIES`) out of a local `.env`.
+The app clock is fixed to `America/New_York` in `CtmsApplication` (stored timestamps match the servers even on a
+PC in another time zone).
+
+Pointing a local run at the **live** database (DB reachable via cPanel Remote MySQL or an SSH tunnel):
+
+- check out the commit that is deployed — `ddl-auto: validate` refuses to start if the code expects columns the
+  live DB does not have yet
+- everything you save goes to live data
+- do not upload files: attachments and signatures are written under the local `STORAGE_LOCAL_BASE_PATH` and the
+  live server will not find them
+- keep `DB_POOL_MAX=1` (the cPanel account has a connection limit) and set `DB_TIMEZONE=America/New_York`
+
 ### 3. Seed test accounts
 ```sql
 INSERT INTO user (name, email, password_hash, role, is_active, create_dttm, create_user_id)
