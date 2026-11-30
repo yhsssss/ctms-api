@@ -246,6 +246,26 @@ public class StudyService {
 
     // ── Queries ───────────────────────────────────────────────────────────────
 
+    /**
+     * IP Monitor(Unblinded) 지정 — IPMV 를 작성할 사람. 역할과 무관(ADMIN 도 가능)하지만 활성·역할 지정된 사용자만.
+     * userId 가 null 이면 해제
+     */
+    @Transactional
+    public void setIpMonitor(Long studyId, Long userId) {
+        Study study = getById(studyId);
+        if (userId == null) {
+            study.setIpMonitor(null);
+            return;
+        }
+        User user = userRepository.findById(userId)
+                .filter(u -> u.getRole() != null && u.getRole() != Role.VIEWER)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        if (!user.isActive()) {
+            throw new BusinessException(ErrorCode.ASSIGNEE_INACTIVE);
+        }
+        study.setIpMonitor(user);
+    }
+
     @Transactional(readOnly = true)
     public List<Study> getAll() {
         return studyRepository.findAll();

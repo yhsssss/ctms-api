@@ -47,6 +47,19 @@ public class ReportController {
                 reportService.search(studyId, siteId, reportType, status, craId, principal.getId()));
     }
 
+    /**
+     * IP Monitoring Reports — 스터디 IP Monitor 와 그 스터디 PM(초안 제외), ADMIN 만.
+     * 눈가림이 풀린 정보가 들어가 Monitoring Reports · Final Reports 에는 나오지 않음
+     */
+    @GetMapping("/ipmv")
+    @PreAuthorize("hasAnyRole('PM', 'CRA', 'ADMIN', 'DM')")
+    public ApiResponse<List<ReportSummaryDto>> searchIpmv(
+            @RequestParam(required = false) Long studyId,
+            @RequestParam(required = false) String status,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ApiResponse.ok(reportService.searchIpmv(studyId, status, principal.getId()));
+    }
+
     /** Final Reports — 승인된 리포트는 담당이 아니어도 모두 열람 */
     @GetMapping("/final")
     @PreAuthorize("hasAnyRole('PM', 'CRA', 'ADMIN')")
@@ -59,7 +72,7 @@ public class ReportController {
 
     /** Create New Report */
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'CRA')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
     public ApiResponse<ReportResponse> createDraft(@Valid @RequestBody CreateReportRequest req,
                                                    @AuthenticationPrincipal UserPrincipal principal) {
         Report report = reportService.createDraft(req.studyId(), req.siteId(), req.reportType(),
@@ -257,8 +270,9 @@ public class ReportController {
     }
 
     // --- Records ---
+    /** siteId 는 IPMV(스터디 단위, 사이트 없음)일 때만 비움 */
     public record CreateReportRequest(
-            @NotNull Long studyId, @NotNull Long siteId,
+            @NotNull Long studyId, Long siteId,
             @NotBlank String reportType, @NotNull VisitType visitType) {}
 
     public record SaveDraftRequest(
@@ -318,7 +332,8 @@ public class ReportController {
     public record ReportResponse(Long id, Long studyId, Long siteId, String reportType,
                                  Integer versionNo, String status) {
         static ReportResponse from(Report r) {
-            return new ReportResponse(r.getId(), r.getStudy().getId(), r.getSite().getId(),
+            return new ReportResponse(r.getId(), r.getStudy().getId(),
+                    r.getSite() != null ? r.getSite().getId() : null,
                     r.getReportType(), r.getVersionNo(), r.getStatus().name());
         }
     }
@@ -367,8 +382,9 @@ public class ReportController {
                     r.getId(),
                     r.getStudy().getId(),
                     r.getStudy().getTitle(),
-                    r.getSite().getId(),
-                    r.getSite().getSiteName(),
+                    // IPMV 는 사이트가 없음 — 장소는 visitLocation
+                    r.getSite() != null ? r.getSite().getId() : null,
+                    r.getSite() != null ? r.getSite().getSiteName() : null,
                     r.getReportType(),
                     r.getTemplate() != null ? r.getTemplate().getId() : null,
                     r.getVersionNo(),
@@ -382,7 +398,7 @@ public class ReportController {
                     // Investigator Information
                     piName,
                     siteNo,
-                    r.getSite().getSiteAddress(),
+                    r.getSite() != null ? r.getSite().getSiteAddress() : null,
                     // Trip Information
                     r.getVisitType() != null ? r.getVisitType().name() : null,
                     r.getVisitDate() != null ? r.getVisitDate().toString() : null,

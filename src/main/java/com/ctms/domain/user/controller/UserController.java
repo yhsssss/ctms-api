@@ -1,6 +1,7 @@
 package com.ctms.domain.user.controller;
 
 import com.ctms.common.ApiResponse;
+import com.ctms.domain.study.repository.StudyRepository;
 import com.ctms.domain.user.entity.Role;
 import com.ctms.domain.user.entity.User;
 import com.ctms.domain.user.controller.AuthController.TokenResponse;
@@ -28,6 +29,7 @@ public class UserController {
 
     private final UserService userService;
     private final AuthService authService;
+    private final StudyRepository studyRepository;
 
     @PostMapping("/admin/users")
     @PreAuthorize("hasRole('ADMIN')")
@@ -77,9 +79,24 @@ public class UserController {
     }
 
     @GetMapping("/users/me")
-    public ApiResponse<UserResponse> getMe(@AuthenticationPrincipal UserPrincipal principal) {
+    public ApiResponse<MeResponse> getMe(@AuthenticationPrincipal UserPrincipal principal) {
         User user = userService.getById(principal.getId());
-        return ApiResponse.ok(UserResponse.from(user));
+        return ApiResponse.ok(new MeResponse(UserResponse.from(user),
+                !studyRepository.findIdsByIpMonitorId(user.getId()).isEmpty()));
+    }
+
+    /**
+     * 본인 정보 — 사용자 필드에 더해, 어느 스터디든 IP Monitor 로 지정돼 있는지.
+     * 화면이 IP Monitoring Reports 메뉴를 보일지 정하는 데 씀 (IP Monitor 는 역할과 무관)
+     */
+    public record MeResponse(Long id, String email, String name, Role role,
+                             Role autoRole, Role roleOverride,
+                             String portalRole, String jobTitle, boolean isActive,
+                             boolean ipMonitor) {
+        MeResponse(UserResponse u, boolean ipMonitor) {
+            this(u.id(), u.email(), u.name(), u.role(), u.autoRole(), u.roleOverride(),
+                    u.portalRole(), u.jobTitle(), u.isActive(), ipMonitor);
+        }
     }
 
     /**

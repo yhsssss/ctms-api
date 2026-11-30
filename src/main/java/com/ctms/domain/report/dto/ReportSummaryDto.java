@@ -35,4 +35,6 @@ public class ReportSummaryDto {
     private String reviewerName;
     /** 스터디 PD — PD 단계 리포트가 '내 차례'인지 */
     private Long pdId;
+    /** IPMV 는 사이트가 없어 장소(약국)로 가리킴 */
+    private String visitLocation;
 }

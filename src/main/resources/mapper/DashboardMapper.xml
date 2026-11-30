@@ -8,6 +8,8 @@
         SELECT r.status AS status, COUNT(*) AS cnt
         FROM report r
         <where>
+            <!-- 대시보드는 사이트 리포트만 — IPMV 는 IP Monitoring Reports 에서 따로 -->
+            AND r.report_type &lt;&gt; 'IPMV'
             <if test="scopeCraId != null">
                 AND r.cra_id = #{scopeCraId}
             </if>

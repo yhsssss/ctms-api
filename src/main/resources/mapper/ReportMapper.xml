@@ -24,12 +24,14 @@
             r.create_dttm AS createDttm,
             r.update_dttm AS updateDttm,
             r.approved_at AS approvedAt,
+            r.visit_location AS visitLocation,
             r.reviewer_id AS reviewerId,
             rv.name       AS reviewerName,
             pd.user_id    AS pdId
         FROM report r
         JOIN study s  ON s.id = r.study_id
-        JOIN site si  ON si.id = r.site_id
+        <!-- IPMV 는 사이트가 없음 -->
+        LEFT JOIN site si ON si.id = r.site_id
         JOIN user u   ON u.id = r.cra_id
         LEFT JOIN user rv ON rv.id = r.reviewer_id
         <!-- 스터디 PD 는 1명 (uk_study_member_pd) -->
@@ -59,6 +61,11 @@
             <if test="excludeDraft">
                 AND r.status &lt;&gt; 'DRAFT'
             </if>
+            <!-- IPMV 는 메뉴도 열람 범위도 따로 — 한 번에 한쪽만 -->
+            <choose>
+                <when test="ipmv">AND r.report_type = 'IPMV'</when>
+                <otherwise>AND r.report_type &lt;&gt; 'IPMV'</otherwise>
+            </choose>
             <if test="studyIds != null">
                 <choose>
                     <when test="studyIds.size() > 0">

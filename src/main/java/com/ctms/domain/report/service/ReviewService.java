@@ -286,14 +286,16 @@ public class ReviewService {
         row(studyRows, cfg, "studyInfo", "studyPopulation", "Study Population", study.getStudyPopulation());
         section(b, "Study Information", studyRows);
 
-        // ── Investigator Information
-        StringBuilder siteRows = new StringBuilder();
-        var studySite = reportService.findStudySite(report);
-        row(siteRows, cfg, "siteInfo", "piName", "PI Name", studySite.map(StudySite::getPiName).orElse(null));
-        row(siteRows, cfg, "siteInfo", "siteName", "Site Name", site.getSiteName());
-        row(siteRows, cfg, "siteInfo", "siteNo", "Site No.", studySite.map(StudySite::getSiteNo).orElse(null));
-        row(siteRows, cfg, "siteInfo", "siteAddress", "Site Address", site.getSiteAddress());
-        section(b, "Investigator Information", siteRows);
+        // ── Investigator Information — IPMV 는 사이트가 아니라 약국 방문이라 싣지 않음 (장소는 Trip Information)
+        if (site != null) {
+            StringBuilder siteRows = new StringBuilder();
+            var studySite = reportService.findStudySite(report);
+            row(siteRows, cfg, "siteInfo", "piName", "PI Name", studySite.map(StudySite::getPiName).orElse(null));
+            row(siteRows, cfg, "siteInfo", "siteName", "Site Name", site.getSiteName());
+            row(siteRows, cfg, "siteInfo", "siteNo", "Site No.", studySite.map(StudySite::getSiteNo).orElse(null));
+            row(siteRows, cfg, "siteInfo", "siteAddress", "Site Address", site.getSiteAddress());
+            section(b, "Investigator Information", siteRows);
+        }
 
         // ── Trip Information : 라벨/값이 좌우로 짝지어지는 4열 표
         b.append("<h2>Trip Information</h2><table>");

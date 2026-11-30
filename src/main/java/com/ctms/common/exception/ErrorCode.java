@@ -97,6 +97,7 @@ public enum ErrorCode {
     REVIEW_NOT_ASSIGNED_TO_YOU(HttpStatus.FORBIDDEN, "Only the PM assigned to this review can do this"),
     REVIEW_ALREADY_YOURS(HttpStatus.CONFLICT, "You are already assigned to this review"),
     REVIEW_PD_ONLY(HttpStatus.FORBIDDEN, "Only the PD of this study can do this at the PD review stage"),
+    IPMV_MONITOR_ONLY(HttpStatus.FORBIDDEN, "Only the IP Monitor assigned to this study can write its IP Monitoring Visit reports"),
     STUDY_PD_NOT_ASSIGNED(HttpStatus.CONFLICT, "This study has no PD yet. Assign one in Team Members before sending reports to the PD."),
     PD_MUST_BE_PM_MEMBER(HttpStatus.BAD_REQUEST, "The PD must be a PM member of this study"),
 

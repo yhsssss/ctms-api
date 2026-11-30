@@ -20,12 +20,21 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
 
     boolean existsByStudyIdAndSiteIdAndReportTypeNot(Long studyId, Long siteId, String reportType);
 
+    /** IPMV 처럼 사이트가 없는 리포트의 회차 — 스터디별로 셈 */
+    @Query("SELECT MAX(r.versionNo) FROM Report r WHERE r.study.id = :studyId AND r.reportType = :reportType")
+    Optional<Integer> findMaxVersionNoOfStudy(@Param("studyId") Long studyId, @Param("reportType") String reportType);
+
+    /** My Studies 의 리뷰 대기 수 — 사이트 리포트만 (IPMV 는 따로 관리) */
+    long countByStudyIdAndStatusInAndReportTypeNot(Long studyId, java.util.Collection<ReportStatus> statuses,
+                                                    String reportType);
+
     @Query("SELECT MAX(r.versionNo) FROM Report r "
             + "WHERE r.study.id = :studyId AND r.site.id = :siteId AND r.reportType = :reportType")
     Optional<Integer> findMaxVersionNo(@Param("studyId") Long studyId, @Param("siteId") Long siteId,
                                        @Param("reportType") String reportType);
 
-    @Query("SELECT r FROM Report r JOIN FETCH r.study JOIN FETCH r.site JOIN FETCH r.cra LEFT JOIN FETCH r.coMonitor "
+    // IPMV 는 사이트가 없으므로 LEFT — inner 로 묶으면 IPMV 상세가 아예 조회되지 않음
+    @Query("SELECT r FROM Report r JOIN FETCH r.study LEFT JOIN FETCH r.site JOIN FETCH r.cra LEFT JOIN FETCH r.coMonitor "
          + "LEFT JOIN FETCH r.reviewer WHERE r.id = :id")
     Optional<Report> findByIdWithRelations(@Param("id") Long id);
 

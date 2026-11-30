@@ -60,7 +60,7 @@ public class MyStudyController {
                 study.getId(), study.getProtocolNo(), study.getProjectCd(),
                 study.getTitle(), study.getSponsor(), study.getStatus(),
                 studySiteRepository.countByStudyId(study.getId()),
-                reportRepository.countByStudyIdAndStatusIn(study.getId(), PENDING),
+                reportRepository.countByStudyIdAndStatusInAndReportTypeNot(study.getId(), PENDING, "IPMV"),
                 actionItemRepository.countOpenByStudy(study.getId()))).toList());
     }
 

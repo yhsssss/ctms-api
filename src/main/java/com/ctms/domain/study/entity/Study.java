@@ -1,6 +1,7 @@
 package com.ctms.domain.study.entity;
 
 import com.ctms.common.BaseEntity;
+import com.ctms.domain.user.entity.User;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -40,6 +41,16 @@ public class Study extends BaseEntity {
     @Builder.Default
     @Column(nullable = false, length = 20)
     private String status = "active";
+
+    /**
+     * IP Monitor(Unblinded) — 이 스터디의 IPMV 를 작성하는 유일한 사람. 역할과 무관(ADMIN 도 가능).
+     * 리뷰는 다른 리포트처럼 PM/PA → PD
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "ip_monitor_id")
+    private User ipMonitor;
+
+    public void setIpMonitor(User ipMonitor) { this.ipMonitor = ipMonitor; }
 
     public void update(String protocolNo, String title, String sponsor, String projectCd,
                        String drug, String studyPopulation, String comments) {

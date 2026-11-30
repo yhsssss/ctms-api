@@ -34,13 +34,15 @@ CREATE TABLE `study` (
     `study_population` VARCHAR(50)     NULL                          COMMENT 'healthy / patient',
     `comments`         TEXT            NULL                          COMMENT '코멘트',
     `status`           VARCHAR(20)     NOT NULL DEFAULT 'active'     COMMENT 'active / closed',
+    `ip_monitor_id`    BIGINT          NULL                          COMMENT 'IP Monitor(Unblinded) — IPMV 를 작성하는 사람. 역할과 무관(ADMIN 도 가능)',
     `create_dttm`      DATETIME(6)     NOT NULL,
     `update_dttm`      DATETIME(6)     NULL,
     `create_user_id`   BIGINT          NULL,
     `update_user_id`   BIGINT          NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_study_protocol_no` (`protocol_no`),
-    UNIQUE KEY `uk_study_project_cd` (`project_cd`)
+    UNIQUE KEY `uk_study_project_cd` (`project_cd`),
+    CONSTRAINT `fk_study_ip_monitor` FOREIGN KEY (`ip_monitor_id`) REFERENCES `user` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='스터디';
 
 CREATE TABLE `study_member` (
@@ -168,10 +170,10 @@ CREATE TABLE `template_question_field` (
 CREATE TABLE `report` (
     `id`               BIGINT          NOT NULL AUTO_INCREMENT       COMMENT 'PK',
     `study_id`         BIGINT          NOT NULL                      COMMENT '스터디 FK',
-    `site_id`          BIGINT          NOT NULL                      COMMENT '기관 FK',
-    `cra_id`           BIGINT          NOT NULL                      COMMENT '작성 CRA FK',
+    `site_id`          BIGINT          NULL                          COMMENT '기관 FK. IPMV 는 사이트가 아니라 약국 방문이라 NULL — 장소는 visit_location 에 직접 입력',
+    `cra_id`           BIGINT          NOT NULL                      COMMENT '작성자 FK — 담당 CRA, IPMV 는 스터디 IP Monitor',
     `co_monitor_id`    BIGINT          NULL                          COMMENT '공동 모니터 FK',
-    `report_type`      VARCHAR(10)     NOT NULL                      COMMENT 'PSV / SIV / IMV / COV',
+    `report_type`      VARCHAR(10)     NOT NULL                      COMMENT 'PSV / SIV / IMV / COV / IPMV(IP Monitoring Visit — 스터디 단위, 사이트 없음)',
     `template_id`      BIGINT          NOT NULL                      COMMENT '작성 시점에 고정된 템플릿 버전. approved 후에도 바뀌지 않음',
     `version_no`       INT             NOT NULL DEFAULT 1            COMMENT '버전 번호',
     `visit_type`       VARCHAR(20)     NOT NULL                      COMMENT 'on-site / remote',

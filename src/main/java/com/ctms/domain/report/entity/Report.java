@@ -32,7 +32,8 @@ public class Report extends BaseEntity {
     private Study study;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "site_id", nullable = false)
+    /** IPMV 는 사이트가 아니라 약국 방문이라 null — 장소는 visitLocation 에 직접 입력 */
+    @JoinColumn(name = "site_id")
     private Site site;
 
     @ManyToOne(fetch = FetchType.LAZY)

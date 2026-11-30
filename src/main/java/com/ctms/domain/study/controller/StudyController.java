@@ -89,6 +89,14 @@ public class StudyController {
         return ApiResponse.ok();
     }
 
+    /** IP Monitor(Unblinded) 지정 — IPMV 를 작성하는 사람. 역할과 무관. userId 를 비우면 해제 */
+    @PutMapping("/{studyId}/ip-monitor")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<Void> setIpMonitor(@PathVariable Long studyId, @RequestBody PdRequest request) {
+        studyService.setIpMonitor(studyId, request.userId());
+        return ApiResponse.ok();
+    }
+
     /** 스터디 PD(최종 리뷰·승인자) 지정 — PM 멤버 중 1명. userId 를 비우면 해제 */
     @PutMapping("/{studyId}/pd")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
@@ -163,11 +171,15 @@ public class StudyController {
 
     public record StudyResponse(Long id, String protocolNo, String title, String sponsor,
                                 String projectCd, String drug,
-                                String studyPopulation, String comments, String status) {
+                                String studyPopulation, String comments, String status,
+                                /** IP Monitor(Unblinded) — IPMV 작성자. 지정 전이면 null */
+                                Long ipMonitorId, String ipMonitorName) {
         static StudyResponse from(Study s) {
             return new StudyResponse(s.getId(), s.getProtocolNo(), s.getTitle(), s.getSponsor(),
                     s.getProjectCd(), s.getDrug(), s.getStudyPopulation(),
-                    s.getComments(), s.getStatus());
+                    s.getComments(), s.getStatus(),
+                    s.getIpMonitor() != null ? s.getIpMonitor().getId() : null,
+                    s.getIpMonitor() != null ? s.getIpMonitor().getName() : null);
         }
     }
 

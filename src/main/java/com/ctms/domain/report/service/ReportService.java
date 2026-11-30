@@ -35,6 +35,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -80,6 +81,12 @@ public class ReportService {
                               VisitType visitType, Long actorId) {
         Study study = studyRepository.findById(studyId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.STUDY_NOT_FOUND));
+        if (IPMV.equals(reportType)) {
+            return createIpmv(study, visitType, actorId);
+        }
+        if (siteId == null) {
+            throw new BusinessException(ErrorCode.SITE_NOT_FOUND);
+        }
         Site site = siteRepository.findById(siteId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.SITE_NOT_FOUND));
         // PSV - site_no 필요 없음
@@ -131,6 +138,69 @@ public class ReportService {
         // report.cra 가 아니라 실제로 만든 사람을 남김 — PM이 CRA 대신 만들 수 있음
         historyService.record(report, actorId, ReportAction.CREATED, null, ReportStatus.DRAFT, null);
         return report;
+    }
+
+    // ── IPMV (IP Monitoring Visit) ────────────────────────────────────────────────
+    // 사이트가 아니라 약국 방문이라 스터디 단위(site 없음). 장소는 visitLocation 에 직접 입력.
+    // 작성자는 스터디 IP Monitor 1명(역할 무관), 리뷰는 다른 리포트처럼 PM/PA → PD.
+    // 눈가림이 풀린 정보(Random code 등)가 들어가 IP Monitor · 스터디 PM · ADMIN 만 봄 — Final Reports 에도 없음
+
+    public static final String IPMV = "IPMV";
+
+    public static boolean isIpmv(Report report) {
+        return IPMV.equals(report.getReportType());
+    }
+
+    public static boolean isIpMonitor(Report report, User actor) {
+        User m = report.getStudy().getIpMonitor();
+        return m != null && m.getId().equals(actor.getId());
+    }
+
+    /** 회차(IP Monitoring Visit #)는 스터디별로 1, 2, 3 … */
+    private Report createIpmv(Study study, VisitType visitType, Long actorId) {
+        User actor = userRepository.findById(actorId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        if (study.getIpMonitor() == null || !study.getIpMonitor().getId().equals(actorId)) {
+            throw new BusinessException(ErrorCode.IPMV_MONITOR_ONLY);
+        }
+        ReportTemplate template = templateRepository
+                .findByStudyIdAndReportTypeAndIsActiveTrue(study.getId(), IPMV)
+                .orElseThrow(() -> new BusinessException(ErrorCode.REPORT_TEMPLATE_REQUIRED));
+        int nextVersion = reportRepository.findMaxVersionNoOfStudy(study.getId(), IPMV).orElse(0) + 1;
+        Report report = Report.builder()
+                .study(study).site(null).cra(actor)
+                .reportType(IPMV).template(template).versionNo(nextVersion)
+                .visitType(visitType != null ? visitType : VisitType.ON_SITE)
+                .status(ReportStatus.DRAFT)
+                .build();
+        reportRepository.save(report);
+        historyService.record(report, actorId, ReportAction.CREATED, null, ReportStatus.DRAFT, null);
+        return report;
+    }
+
+    /**
+     * IPMV 목록 — ADMIN 은 전부, 그 밖에는 IP Monitor 인 스터디(초안 포함)와 PM 멤버인 스터디(초안 제외).
+     * 두 범위가 섞이면 초안 노출이 어긋나므로 따로 가져와 합침
+     */
+    @Transactional(readOnly = true)
+    public List<ReportSummaryDto> searchIpmv(Long studyId, String status, Long actorId) {
+        User actor = userRepository.findById(actorId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        if (actor.getRole() == Role.ADMIN) {
+            return reportMapper.findReportsByCondition(studyId, null, IPMV, status, null, null, null, false, true);
+        }
+        Map<Long, ReportSummaryDto> byId = new LinkedHashMap<>();
+        reportMapper.findReportsByCondition(studyId, null, IPMV, status, null,
+                        studyRepository.findIdsByIpMonitorId(actorId), null, false, true)
+                .forEach(r -> byId.put(r.getId(), r));
+        if (actor.getRole() == Role.PM) {
+            reportMapper.findReportsByCondition(studyId, null, IPMV, status, null,
+                            studyMemberRepository.findStudyIdsByUserId(actorId), null, true, true)
+                    .forEach(r -> byId.putIfAbsent(r.getId(), r));
+        }
+        return byId.values().stream()
+                .sorted(Comparator.comparing(ReportSummaryDto::getCreateDttm).reversed())
+                .toList();
     }
 
     @Transactional
@@ -326,7 +396,7 @@ public class ReportService {
     @Transactional(readOnly = true)
     public List<ReportSummaryDto> searchFinal(Long studyId, Long siteId, String reportType) {
         return reportMapper.findReportsByCondition(studyId, siteId, reportType,
-                ReportStatus.APPROVED.name(), null, null, null, false);
+                ReportStatus.APPROVED.name(), null, null, null, false, false);
     }
 
     @Transactional(readOnly = true)
@@ -334,7 +404,7 @@ public class ReportService {
                                          String status, Long craId, Long actorId) {
         ReportScope scope = scopeFor(actorId);
         return reportMapper.findReportsByCondition(studyId, siteId, reportType, status, craId,
-                scope.studyIds(), scope.craId(), scope.excludeDraft());
+                scope.studyIds(), scope.craId(), scope.excludeDraft(), false);
     }
 
     /**
@@ -400,6 +470,11 @@ public class ReportService {
             return new ReportPermissions(authoring || isUnderReview(s), authoring, submitted, authoring,
                     false, false, false, false, false);
         }
+        // IPMV 작성자는 사이트 담당 CRA 가 아니라 스터디 IP Monitor (역할 무관)
+        if (isIpmv(report) && isIpMonitor(report, actor)) {
+            return new ReportPermissions(authoring, authoring, submitted, authoring,
+                    false, false, false, false, false);
+        }
         if (actor.getRole() == Role.CRA) {
             boolean author = studySite.map(StudySite::getAssignedCra)
                     .map(c -> c.getId().equals(actor.getId())).orElse(false);
@@ -434,7 +509,8 @@ public class ReportService {
      * 승인된 리포트의 본문은 범위 밖이어도 열람 가능
      */
     private void requireReadAccess(Report report, Long actorId) {
-        if (report.getStatus() != ReportStatus.APPROVED && !inScope(report, actorId)) {
+        boolean openToAll = report.getStatus() == ReportStatus.APPROVED && !isIpmv(report);
+        if (!openToAll && !inScope(report, actorId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
     }
@@ -448,6 +524,13 @@ public class ReportService {
     }
 
     private boolean inScope(Report report, Long actorId) {
+        if (isIpmv(report)) {
+            User actor = userRepository.findById(actorId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+            return actor.getRole() == Role.ADMIN
+                    || isIpMonitor(report, actor)
+                    || (isStudyPm(report, actor) && report.getStatus() != ReportStatus.DRAFT);
+        }
         ReportScope scope = scopeFor(actorId);
         boolean outOfStudy = scope.studyIds() != null
                 && !scope.studyIds().contains(report.getStudy().getId());
@@ -492,6 +575,7 @@ public class ReportService {
     /** PI 이름과 사이트 번호는 스터디별이라 study_site 에 있음. 사이트 assign이 해제된 경우 empty */
     @Transactional(readOnly = true)
     public Optional<StudySite> findStudySite(Report report) {
+        if (report.getSite() == null) return Optional.empty();   // IPMV — 사이트 없음
         return studySiteRepository.findByStudyIdAndSiteId(report.getStudy().getId(), report.getSite().getId());
     }
 
@@ -544,6 +628,13 @@ public class ReportService {
         // 역할 미지정 사용자가 통과하지 않도록 명시적으로 확인한다
         if (actor.getRole() == Role.ADMIN) {
             return actor;
+        }
+        // IPMV 는 작성 구간(초안·재수정·철회)을 스터디 IP Monitor 만. 리뷰 단계는 아래 PM 규칙 그대로
+        if (isIpmv(report) && isIpMonitor(report, actor) && !isUnderReview(report.getStatus())) {
+            return actor;
+        }
+        if (isIpmv(report) && actor.getRole() != Role.PM) {
+            throw new BusinessException(ErrorCode.IPMV_MONITOR_ONLY);
         }
         if (actor.getRole() == Role.PM) {
             // 리뷰 단계마다 그 단계의 리뷰어만 — PM 리뷰는 담당 PM, PD 리뷰는 스터디 PD
@@ -700,6 +791,7 @@ public class ReportService {
     /** 리포트에서 새로 적은 조치 항목을 사이트 트래커에도 남김 */
     private SiteActionItem createTrackerItem(Report report, ActionItemInput i, Long actorId) {
         if (i.description() == null || i.description().isBlank()) return null;
+        if (report.getSite() == null) return null;   // IPMV — 사이트 트래커가 없음, 리포트 안에만 둠
         return siteActionItemService.create(
                 report.getStudy().getId(), report.getSite().getId(),
                 new SiteActionItemService.ItemInput(i.identifiedDate(), i.description(),
