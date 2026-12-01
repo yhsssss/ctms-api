@@ -690,8 +690,11 @@ public class ReviewService {
         b.append("<h2>Action Items</h2><table>")
          .append("<tr><th>Identified Date</th><th>Description</th><th>Interim/Final Description</th>")
          .append("<th>Assigned to</th><th>Status and Resolved Date</th></tr>");
+        var firstReportIds = actionItemRepository.findFirstReportIds(items.stream()
+                .map(i -> i.getSourceItem() != null ? i.getSourceItem().getId() : null).toList());
         for (ReportActionItem i : items) {
-            String status = "RESOLVED".equalsIgnoreCase(i.getStatus()) ? "Resolved" : "Open";
+            String status = ReportActionItem.displayStatus(i.getStatus(),
+                    i.getSourceItem() != null ? firstReportIds.get(i.getSourceItem().getId()) : null, reportId);
             String resolved = i.getResolvedDate() != null
                     ? status + " (" + usDate(i.getResolvedDate()) + ")" : status;
             b.append("<tr><td>").append(esc(orNa(usDate(i.getIdentifiedDate()))))

@@ -60,8 +60,22 @@ public class ReportActionItem extends BaseCreateOnlyEntity {
         item.interimDescription = interimDescription;
         item.assignedTo = assignedTo;
         item.status = status != null && !status.isBlank() ? status : "OPEN";
-        item.resolvedDate = resolvedDate;
+        // 트래커와 같은 규칙 — 미해결이면 해결일 없음
+        item.resolvedDate = "RESOLVED".equalsIgnoreCase(item.status) ? resolvedDate : null;
         item.orderIndex = orderIndex;
         return item;
+    }
+
+    /**
+     * 리포트에 보이는 상태
+     * 저장은 Open | Resolved 두 가지
+     * Status : Open | Resolved | New
+     * Open && 앞선 리포트에 이미 실린 항목은 Ongoing
+     * 처음 실린 항목은 New
+     * firstReportId: 이 항목의 트래커 원본이 처음 실린 리포트 (원본이 없으면 null)
+     */
+    public static String displayStatus(String status, Long firstReportId, Long reportId) {
+        if ("RESOLVED".equalsIgnoreCase(status)) return "Resolved";
+        return firstReportId != null && firstReportId < reportId ? "Ongoing" : "New";
     }
 }

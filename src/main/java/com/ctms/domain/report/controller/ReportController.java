@@ -24,6 +24,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/reports")
@@ -87,7 +88,7 @@ public class ReportController {
         ReportService.ReportDetailData data = reportService.getDetailData(reportId, principal.getId());
         return ApiResponse.ok(ReportDetailResponse.from(
                 data.report(), data.piName(), data.siteNo(), data.answers(), data.attendees(), data.actionItems(),
-                data.reviewAccess(), data.reviewerName(), data.pdId(), data.pdName(), data.permissions()));
+                data.firstReportIds(), data.reviewAccess(), data.reviewerName(), data.pdId(), data.pdName(), data.permissions()));
     }
 
     @PutMapping("/{reportId}/draft")
@@ -368,13 +369,18 @@ public class ReportController {
         /** questionId는 프론트에서 질문 단위로 묶기 위한 것 — 저장 키는 fieldId임 */
         public record AnswerDto(Long questionId, Long fieldId, String fieldLabel, String value) {}
         public record AttendeeDto(String organization, String name, String title, boolean remote) {}
+        /**
+         * status 는 저장값(OPEN / RESOLVED). firstReportId 는 트래커 원본이 처음 실린 리포트 —
+         * 이 리포트보다 앞이면 Ongoing, 아니면 New 로 표시 (트래커 원본이 없으면 null = New)
+         */
         public record ActionItemDto(Long sourceItemId, String identifiedDate, String description,
                                     String interimDescription, String assignedTo,
-                                    String status, String resolvedDate) {}
+                                    String status, String resolvedDate, Long firstReportId) {}
 
         static ReportDetailResponse from(Report r, String piName, String siteNo, List<ReportAnswer> answers,
                                          List<ReportAttendee> attendees,
-                                         List<ReportActionItem> actionItems, boolean reviewAccess,
+                                         List<ReportActionItem> actionItems, Map<Long, Long> firstReportIds,
+                                         boolean reviewAccess,
                                          String reviewerName, Long pdId, String pdName,
                                          ReportService.ReportPermissions permissions) {
             return new ReportDetailResponse(
@@ -418,7 +424,9 @@ public class ReportController {
                             i.getIdentifiedDate() != null ? i.getIdentifiedDate().toString() : null,
                             i.getDescription(), i.getInterimDescription(), i.getAssignedTo(),
                             i.getStatus(),
-                            i.getResolvedDate() != null ? i.getResolvedDate().toString() : null)).toList(),
+                            i.getResolvedDate() != null ? i.getResolvedDate().toString() : null,
+                            i.getSourceItem() != null ? firstReportIds.get(i.getSourceItem().getId()) : null))
+                            .toList(),
                     reviewAccess,
                     r.getReviewer() != null ? r.getReviewer().getId() : null, reviewerName,
                     pdId, pdName,

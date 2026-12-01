@@ -36,9 +36,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -563,10 +565,12 @@ public class ReportService {
         User actor = userRepository.findById(actorId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
         Optional<User> pd = studyPd(report);
+        Map<Long, Long> firstReportIds = actionItemRepository.findFirstReportIds(actionItems.stream()
+                .map(i -> i.getSourceItem() != null ? i.getSourceItem().getId() : null).toList());
         return new ReportDetailData(report,
                 studySite.map(StudySite::getPiName).orElse(null),
                 studySite.map(StudySite::getSiteNo).orElse(null),
-                answers, attendees, actionItems, reviewAccess,
+                answers, attendees, actionItems, firstReportIds, reviewAccess,
                 report.getReviewer() != null ? report.getReviewer().getName() : null,
                 pd.map(User::getId).orElse(null), pd.map(User::getName).orElse(null),
                 permissionsFor(report, actor, studySite));
@@ -581,6 +585,8 @@ public class ReportService {
 
     public record ReportDetailData(Report report, String piName, String siteNo, List<ReportAnswer> answers,
                                    List<ReportAttendee> attendees, List<ReportActionItem> actionItems,
+                                   /** 트래커 항목 id → 처음 실린 리포트 id (New / Ongoing 표시용) */
+                                   Map<Long, Long> firstReportIds,
                                    /** false 면 승인본만 열람하는 사람 — 코멘트·이력은 숨김 */
                                    boolean reviewAccess,
                                    /** 세션 밖(컨트롤러)에서 지연 로딩하지 않도록 이름은 미리 꺼내 둠 */
@@ -768,18 +774,52 @@ public class ReportService {
 
     /**
      * 리포트에서 바로 추가한 항목(sourceItemId 가 없는 것)은 사이트 트래커에도 등록함.
+     * 트래커와 연결된 항목은 이 리포트에서 고친 내용을 트래커 원본에도 반영함 — 다음 방문에 불러올 때
+     * 이미 해결한 항목이 Open 으로 다시 올라오지 않도록.
+     * 이 리포트에서 바뀐 항목만 반영함: 저장할 때마다 전체 목록이 오므로, 그대로 두면 오래된 리포트를
+     * 다시 저장하는 것만으로 트래커의 최신 상태(다른 방문에서 해결 처리 등)를 덮어쓰게 됨.
      */
     private void saveActionItems(Report report, List<ActionItemInput> items, Long actorId) {
+        Map<Long, ReportActionItem> before = new HashMap<>();
+        actionItemRepository.findByReportIdOrderByOrderIndex(report.getId()).forEach(p -> {
+            if (p.getSourceItem() != null) before.put(p.getSourceItem().getId(), p);
+        });
         actionItemRepository.deleteByReportId(report.getId());
         int order = 0;
         for (ActionItemInput i : items) {
             SiteActionItem source = i.sourceItemId() != null
-                    ? siteActionItemService.getById(i.sourceItemId())
+                    ? linkedTrackerItem(report, i.sourceItemId())
                     : createTrackerItem(report, i, actorId);
-            actionItemRepository.save(ReportActionItem.of(report, i.identifiedDate(), i.description(),
-                    i.interimDescription(), i.assignedTo(), i.status(), i.resolvedDate(), order++,
-                    source));
+            ReportActionItem saved = actionItemRepository.save(ReportActionItem.of(report, i.identifiedDate(),
+                    i.description(), i.interimDescription(), i.assignedTo(), i.status(), i.resolvedDate(),
+                    order++, source));
+            if (i.sourceItemId() != null && !sameContent(before.get(source.getId()), saved)) {
+                source.update(saved.getIdentifiedDate(), saved.getDescription(), saved.getInterimDescription(),
+                        saved.getAssignedTo(), saved.getStatus(), saved.getResolvedDate());
+            }
         }
+    }
+
+    /** 불러온 트래커 항목 — 이 리포트의 스터디·사이트 것이어야 함 */
+    private SiteActionItem linkedTrackerItem(Report report, Long sourceItemId) {
+        SiteActionItem source = siteActionItemService.getById(sourceItemId);
+        if (report.getSite() == null
+                || !source.getStudy().getId().equals(report.getStudy().getId())
+                || !source.getSite().getId().equals(report.getSite().getId())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        return source;
+    }
+
+    /** 지난 저장본과 같은 내용인지 — 없으면(방금 불러온 항목) 다른 것으로 봄 */
+    private static boolean sameContent(ReportActionItem prev, ReportActionItem now) {
+        return prev != null
+                && Objects.equals(prev.getIdentifiedDate(), now.getIdentifiedDate())
+                && Objects.equals(prev.getDescription(), now.getDescription())
+                && Objects.equals(prev.getInterimDescription(), now.getInterimDescription())
+                && Objects.equals(prev.getAssignedTo(), now.getAssignedTo())
+                && Objects.equals(prev.getStatus(), now.getStatus())
+                && Objects.equals(prev.getResolvedDate(), now.getResolvedDate());
     }
 
     public record AttendeeInput(String organization, String name, String title, boolean remote) {}

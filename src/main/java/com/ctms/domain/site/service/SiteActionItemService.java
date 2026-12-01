@@ -3,6 +3,7 @@ package com.ctms.domain.site.service;
 import com.ctms.common.exception.BusinessException;
 import com.ctms.common.exception.ErrorCode;
 import com.ctms.domain.site.entity.Site;
+import com.ctms.domain.report.repository.ReportActionItemRepository;
 import com.ctms.domain.site.entity.SiteActionItem;
 import com.ctms.domain.site.repository.SiteActionItemRepository;
 import com.ctms.domain.site.repository.SiteRepository;
@@ -18,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 
 @Service
@@ -25,6 +27,7 @@ import java.util.List;
 public class SiteActionItemService {
 
     private final SiteActionItemRepository itemRepository;
+    private final ReportActionItemRepository reportActionItemRepository;
     private final StudySiteRepository studySiteRepository;
     private final StudyRepository studyRepository;
     private final SiteRepository siteRepository;
@@ -37,6 +40,12 @@ public class SiteActionItemService {
     public List<SiteActionItem> list(Long studyId, Long siteId, Long actorId) {
         requireAccess(studyId, siteId, actorId);
         return itemRepository.findByScope(studyId, siteId);
+    }
+
+    /** 트래커 항목별로 처음 실린 리포트 — 리포트로 불러올 때 New / Ongoing 을 정하는 데 씀 */
+    @Transactional(readOnly = true)
+    public Map<Long, Long> firstReportIds(List<SiteActionItem> items) {
+        return reportActionItemRepository.findFirstReportIds(items.stream().map(SiteActionItem::getId).toList());
     }
 
     @Transactional

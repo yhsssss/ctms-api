@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/action-items")
@@ -26,8 +27,10 @@ public class SiteActionItemController {
     public ApiResponse<List<ItemResponse>> list(@RequestParam Long studyId,
                                                 @RequestParam Long siteId,
                                                 @AuthenticationPrincipal UserPrincipal principal) {
-        return ApiResponse.ok(service.list(studyId, siteId, principal.getId()).stream()
-                .map(ItemResponse::from).toList());
+        List<SiteActionItem> items = service.list(studyId, siteId, principal.getId());
+        Map<Long, Long> firstReportIds = service.firstReportIds(items);
+        return ApiResponse.ok(items.stream()
+                .map(i -> ItemResponse.from(i, firstReportIds.get(i.getId()))).toList());
     }
 
     @PostMapping
@@ -37,7 +40,7 @@ public class SiteActionItemController {
                                             @Valid @RequestBody ItemRequest req,
                                             @AuthenticationPrincipal UserPrincipal principal) {
         return ApiResponse.ok(ItemResponse.from(
-                service.create(studyId, siteId, req.toInput(), principal.getId())));
+                service.create(studyId, siteId, req.toInput(), principal.getId()), null));
     }
 
     @PutMapping("/{itemId}")
@@ -45,8 +48,8 @@ public class SiteActionItemController {
     public ApiResponse<ItemResponse> update(@PathVariable Long itemId,
                                             @Valid @RequestBody ItemRequest req,
                                             @AuthenticationPrincipal UserPrincipal principal) {
-        return ApiResponse.ok(ItemResponse.from(
-                service.update(itemId, req.toInput(), principal.getId())));
+        SiteActionItem item = service.update(itemId, req.toInput(), principal.getId());
+        return ApiResponse.ok(ItemResponse.from(item, service.firstReportIds(List.of(item)).get(item.getId())));
     }
 
     @DeleteMapping("/{itemId}")
@@ -68,16 +71,18 @@ public class SiteActionItemController {
         }
     }
 
+    /** firstReportId: 이 항목이 처음 실린 리포트 (아직 어느 리포트에도 없으면 null) */
     public record ItemResponse(Long id, String identifiedDate, String description,
                                String resolution, String assignedTo,
-                               String status, String resolvedDate) {
-        static ItemResponse from(SiteActionItem i) {
+                               String status, String resolvedDate, Long firstReportId) {
+        static ItemResponse from(SiteActionItem i, Long firstReportId) {
             return new ItemResponse(
                     i.getId(),
                     i.getIdentifiedDate() != null ? i.getIdentifiedDate().toString() : null,
                     i.getDescription(), i.getResolution(), i.getAssignedTo(),
                     i.getStatus(),
-                    i.getResolvedDate() != null ? i.getResolvedDate().toString() : null);
+                    i.getResolvedDate() != null ? i.getResolvedDate().toString() : null,
+                    firstReportId);
         }
     }
 }
