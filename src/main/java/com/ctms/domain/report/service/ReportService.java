@@ -1,5 +1,6 @@
 package com.ctms.domain.report.service;
 
+import com.ctms.common.RichText;
 import com.ctms.common.exception.BusinessException;
 import com.ctms.common.exception.ErrorCode;
 import com.ctms.domain.report.dto.ReportSummaryDto;
@@ -227,7 +228,7 @@ public class ReportService {
         User coMonitor = coMonitorId != null
                 ? userRepository.findById(coMonitorId).orElse(null) : null;
         report.updateDraft(visitDate, visitEndDate, visitType, visitLocation,
-                additionalComments, coMonitor);
+                RichText.sanitize(additionalComments), coMonitor);
         saveAnswers(report, answers);
         saveAttendees(report, attendees);
         saveActionItems(report, actionItems, actorId);
@@ -720,7 +721,9 @@ public class ReportService {
                     throw new BusinessException(ErrorCode.ANSWER_VALUE_INVALID);
                 }
             }
-            case TEXT, TEXTAREA -> { /* 형식 제약 없음 */ }
+            case TEXT -> { /* 형식 제약 없음 */ }
+            // 서식 있는 답변(HTML)은 허용한 태그·색만 남김 — 일반 텍스트는 그대로
+            case TEXTAREA -> { return RichText.sanitize(trimmed); }
             // 빈 행은 버리고, 남는 행이 없으면 미입력(null) — 필수 검사에서 빠진 칸으로 잡힘
             case TABLE -> { return TableColumn.normalizeRows(field.columns(), trimmed); }
         }

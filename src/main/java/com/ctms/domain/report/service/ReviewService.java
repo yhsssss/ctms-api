@@ -1,5 +1,6 @@
 package com.ctms.domain.report.service;
 
+import com.ctms.common.RichText;
 import com.ctms.common.exception.BusinessException;
 import com.ctms.common.exception.ErrorCode;
 import com.ctms.domain.report.entity.*;
@@ -258,8 +259,13 @@ public class ReviewService {
               .no { width: 8%; text-align: center; }
               .resp { width: 18%; }
               .qtext { margin: 0; }
-              .narr { margin: 6px 0 0; font-style: italic; color: #1f4e9c; }
+              /* 서술형 답변 — 질문과는 위의 'Comment' 라벨로 구분. 색·기울임은 작성자가 고른 곳에만 */
+              .narr { margin: 6px 0 0; }
               .narr-label { margin: 6px 0 0; font-size: 11px; color: #666; }
+              .rich p { margin: 0; }
+              .rich ul, .rich ol { margin: 2px 0; padding-left: 18px; }
+              .rich li p { margin: 0; }
+              .rich mark { padding: 0 1px; }
               table.grid { margin: 6px 0 0; width: 100%; }
               table.grid th, table.grid td { font-size: 10.5px; padding: 3px 5px; text-align: center; }
               table.grid td.long { text-align: left; }
@@ -607,6 +613,8 @@ public class ReviewService {
             for (var a : rows) {
                 var field = a.getField();
                 if (isFullWidth(field.getAnswerType())) {
+                    // 비어 있으면 라벨('Comment' 등)까지 통째로 뺌
+                    if (isBlankNarrative(field, a.getValue())) continue;
                     // 긴 서술은 질문 아래에. 입력칸이 여럿이면 라벨을 앞에 붙임
                     if (field.getFieldLabel() != null && !field.getFieldLabel().isBlank()) {
                         narrative.append("<p class=\"narr-label\">")
@@ -616,8 +624,9 @@ public class ReviewService {
                     if (field.getAnswerType() == AnswerType.TABLE) {
                         narrative.append(displayValue(field, a.getValue()));
                     } else {
-                        narrative.append("<p class=\"narr\">")
-                                 .append(displayValue(field, a.getValue())).append("</p>");
+                        // 서식 있는 답변은 문단·목록을 담으므로 <p> 가 아니라 <div>
+                        narrative.append(RichText.isRich(a.getValue()) ? "<div class=\"narr rich\">" : "<div class=\"narr\">")
+                                 .append(displayValue(field, a.getValue())).append("</div>");
                     }
                 } else {
                     boolean labelled = valueFieldCount > 1
@@ -677,8 +686,8 @@ public class ReviewService {
     private void appendAdditionalComments(StringBuilder b, Report report) {
         String comments = report.getAdditionalComments();
         if (comments == null || comments.isBlank()) return;
-        b.append("<h2>Additional Comments</h2><table><tr><td>")
-         .append(esc(comments).replace("\n", "<br/>"))
+        b.append("<h2>Additional Comments</h2><table><tr><td class=\"rich\">")
+         .append(RichText.toHtml(comments))
          .append("</td></tr></table>");
     }
 
@@ -710,6 +719,13 @@ public class ReviewService {
     /** 긴 서술과 표는 Response 칸에 넣지 않고 질문 아래에 전체 폭으로 깖 */
     private static boolean isFullWidth(AnswerType type) {
         return type == AnswerType.TEXTAREA || type == AnswerType.TABLE;
+    }
+
+    /** 질문 아래 서술·표 칸이 비었는지 — 빈 문단만 있는 서식 답변, 행이 없는 표도 빈 것으로 봄 */
+    private static boolean isBlankNarrative(TemplateQuestionField field, String raw) {
+        if (raw == null || raw.isBlank()) return true;
+        if (field.getAnswerType() == AnswerType.TABLE) return TableColumn.parseRows(raw).isEmpty();
+        return RichText.toHtml(raw).isBlank();
     }
 
     /** TABLE 답변 — 템플릿의 열 순서대로 머리줄, 저장된 행마다 한 줄 */
@@ -746,6 +762,9 @@ public class ReviewService {
         }
         if (field.getAnswerType() == AnswerType.DATE) {
             return esc(usDate(LocalDate.parse(raw)));
+        }
+        if (field.getAnswerType() == AnswerType.TEXTAREA) {
+            return RichText.toHtml(raw);
         }
         return esc(raw).replace("\n", "<br/>");
     }

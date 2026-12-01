@@ -38,6 +38,9 @@ dependencies {
     // PDF (Playwright)
     implementation 'com.microsoft.playwright:playwright:1.44.0'
 
+    // 서식 있는 답변(HTML) 정제
+    implementation 'org.jsoup:jsoup:1.18.3'
+
     // DB
     runtimeOnly 'com.mysql:mysql-connector-j'
 
