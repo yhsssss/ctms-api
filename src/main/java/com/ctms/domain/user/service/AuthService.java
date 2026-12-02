@@ -69,7 +69,11 @@ public class AuthService {
         }
 
         if (portal.isSuccess()) {
-            return issueToken(requireActive(linkPortalAccount(userRepository.findByEmail(email), portal.user())));
+            // 입력값이 portal 아이디일 수 있어 portal 이 돌려준 이메일로 먼저 찾는다
+            PortalUser portalUser = portal.user();
+            Optional<User> byEmail = userRepository.findByEmail(portalUser.email())
+                    .or(() -> userRepository.findByEmail(email));
+            return issueToken(requireActive(linkPortalAccount(byEmail, portalUser)));
         }
         if (portal.status() == LoginStatus.LOCKED) {
             // portal 과 같이 실패 기록은 남기지 않는다

@@ -5,7 +5,6 @@ import com.ctms.domain.user.service.AuthService;
 import com.ctms.infrastructure.security.UserPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -38,8 +37,9 @@ public class AuthController {
         return ApiResponse.ok();
     }
 
+    /** email 은 이메일 또는 portal 로그인 아이디  TODO: 아이디만 남기도록 정리해 도 될듯 (Sunny) */
     public record LoginRequest(
-            @Email @NotBlank String email,
+            @NotBlank String email,
             @NotBlank String password) {}
 
     public record TokenResponse(String accessToken) {}
