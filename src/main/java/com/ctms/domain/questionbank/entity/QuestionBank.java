@@ -21,7 +21,7 @@ public class QuestionBank extends BaseEntity {
     private Long id;
 
     @Column(name = "report_type", length = 10)
-    private String reportType;   // PSV/SIV/IMV/COV or null(공통)
+    private String reportType;   // PSV/SIV/IMV/COV/IPMV or null(공통)
 
     @Column(name = "section_hint", length = 200)
     private String sectionHint;  // 섹션 이름 힌트

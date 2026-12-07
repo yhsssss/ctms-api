@@ -49,8 +49,8 @@ public class ReportController {
     }
 
     /**
-     * IP Monitoring Reports — 스터디 IP Monitor 와 그 스터디 PM(초안 제외), ADMIN 만.
-     * 눈가림이 풀린 정보가 들어가 Monitoring Reports · Final Reports 에는 나오지 않음
+     * IP Monitoring Reports — 스터디 IP Monitor 와 그 스터디 PM(초안 제외), IP 담당자만
+     * 승인본은 Final Reports 에서 모두 열람
      */
     @GetMapping("/ipmv")
     @PreAuthorize("hasAnyRole('PM', 'CRA', 'ADMIN', 'DM')")

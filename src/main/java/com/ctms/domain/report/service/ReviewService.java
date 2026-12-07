@@ -312,7 +312,7 @@ public class ReviewService {
                 "tripInfo", "typeOfVisit", "Type of Visit",
                 report.getVisitType() != null ? report.getVisitType().getLabel() : null);
         if (ipmv) {
-            wideRow(b, "IP Monitoring Visit #", String.valueOf(report.getVersionNo()));
+            wideRow(b, "IP Monitoring Visit #", String.format("%02d", report.getVersionNo()));
         }
         pairRow(b, cfg,
                 "tripInfo", "monitor", ipmv ? "Unblinded Monitor" : "Monitor",

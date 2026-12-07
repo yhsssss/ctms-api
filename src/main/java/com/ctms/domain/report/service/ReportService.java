@@ -36,6 +36,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -146,7 +147,7 @@ public class ReportService {
     // ── IPMV (IP Monitoring Visit) ────────────────────────────────────────────────
     // 사이트가 아니라 약국 방문이라 스터디 단위(site 없음). 장소는 visitLocation 에 직접 입력.
     // 작성자는 스터디 IP Monitor 1명(역할 무관), 리뷰는 다른 리포트처럼 PM/PA → PD.
-    // 눈가림이 풀린 정보(Random code 등)가 들어가 IP Monitor · 스터디 PM · ADMIN 만 봄 — Final Reports 에도 없음
+    // 작성·리뷰 중에는 IP Monitor · 스터디 PM · ADMIN 만, 승인되면 다른 리포트처럼 Final Reports 에서 모두 열람
 
     public static final String IPMV = "IPMV";
 
@@ -395,11 +396,20 @@ public class ReportService {
                 ReportAttachment.of(report, file.getOriginalFilename(), path, file.getContentType(), uploader));
     }
 
-    /** 승인된 리포트 — 역할·담당과 관계없이 모두 열람 가능 */
+    /** 승인된 리포트 — 역할·담당과 관계없이 모두 열람 가능 (PSV|SIV|IMV|COV|IPMV) */
     @Transactional(readOnly = true)
     public List<ReportSummaryDto> searchFinal(Long studyId, Long siteId, String reportType) {
-        return reportMapper.findReportsByCondition(studyId, siteId, reportType,
-                ReportStatus.APPROVED.name(), null, null, null, false, false);
+        String approved = ReportStatus.APPROVED.name();
+        List<ReportSummaryDto> rows = new ArrayList<>();
+        if (!IPMV.equals(reportType)) {
+            rows.addAll(reportMapper.findReportsByCondition(studyId, siteId, reportType, approved,
+                    null, null, null, false, false));
+        }
+        if (siteId == null && (reportType == null || IPMV.equals(reportType))) {
+            rows.addAll(reportMapper.findReportsByCondition(studyId, null, IPMV, approved,
+                    null, null, null, false, true));
+        }
+        return rows;
     }
 
     @Transactional(readOnly = true)
@@ -512,7 +522,7 @@ public class ReportService {
      * 승인된 리포트의 본문은 범위 밖이어도 열람 가능
      */
     private void requireReadAccess(Report report, Long actorId) {
-        boolean openToAll = report.getStatus() == ReportStatus.APPROVED && !isIpmv(report);
+        boolean openToAll = report.getStatus() == ReportStatus.APPROVED;
         if (!openToAll && !inScope(report, actorId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
