@@ -60,19 +60,22 @@ STUDIES = [
          title='A Phase 1, Randomized, Double-Blind, Placebo-Controlled, Single and Multiple Ascending '
                'Dose Study to Evaluate the Safety, Tolerability, and Pharmacokinetics of ALT-207 '
                'in Healthy Adult Volunteers',
-         comments='Indication: Idiopathic Pulmonary Fibrosis (IPF). SAD/MAD design with a food-effect cohort.',
+         indication='Idiopathic Pulmonary Fibrosis (IPF)',
+         comments='SAD/MAD design with a food-effect cohort.',
          created=t('2026-02-09T10:12:00')),
     dict(id=2, protocol_no='LVB-110-AMD-201', project_cd='LVAMD2', drug='LV-110 Ophthalmic Solution',
          sponsor='Lumivista Bio Co., Ltd.', population='patient',
          title='A Phase 2, Multicenter, Randomized, Double-Masked Study of LV-110 Ophthalmic Solution '
                'in Subjects with Neovascular (Wet) Age-Related Macular Degeneration',
-         comments='Indication: Neovascular (wet) AMD. Twice-daily topical dosing; anti-VEGF rescue per protocol criteria.',
+         indication='Neovascular (Wet) Age-Related Macular Degeneration',
+         comments='Twice-daily topical dosing; anti-VEGF rescue per protocol criteria.',
          created=t('2026-01-19T14:30:00')),
     dict(id=3, protocol_no='DMX-AD-101', project_cd='DMXAD1', drug='DX-415',
          sponsor='Dermaxis Pharma, Inc.', population='patient',
          title='A Phase 1b, Randomized, Double-Blind, Placebo-Controlled, Single and Multiple Ascending '
                'Dose Study of DX-415 in Adults with Moderate-to-Severe Atopic Dermatitis',
-         comments='Indication: Atopic Dermatitis. SAD portion locked; MAD portion ongoing at other sites.',
+         indication='Moderate-to-Severe Atopic Dermatitis',
+         comments='SAD portion locked; MAD portion ongoing at other sites.',
          created=t('2025-01-06T11:05:00')),
 ]
 STUDY = {s['id']: s for s in STUDIES}
@@ -104,7 +107,11 @@ SITES = [
      '725 Millrace Court, Suite 2B, Nashville, TN 37203', 'OFFICIAL', '2026-09-28T15:40:00'),
     (9, 'Pinecrest Clinical Trials',
      '58 Larkspur Avenue, Suite 400, Raleigh, NC 27601', 'CANDIDATE', '2026-10-01T11:00:00'),
+    (10, 'Northgate Compounding Pharmacy',
+     '1180 Mill Pond Road, Ramsey, NJ 07446', 'OFFICIAL', '2026-01-15T09:00:00'),
 ]
+# 약국 (site.is_pharmacy) — 스터디 사이트로 배정하지 않고 study_site.pharmacy_id 로 연결
+PHARMACIES = {10}
 SITE = {s[0]: s for s in SITES}
 # 튜플 칸 위치는 여기서만 다룸 — SITES 모양이 바뀌면 이 두 줄만 고치면 됨
 SITE_NAME = {sid: name for sid, name, *_ in SITES}
@@ -150,6 +157,9 @@ STUDY_SITES = [
     (3, 6, JASON, 'Amelia Ward, MD', 'Carlos Mendes', '858-555-0181',
      'cmendes@baysideskin.example', '2025-01-07T11:10:00'),
 ]
+
+# (study, site) → 그 사이트를 맡는 약국
+SITE_PHARMACY = {(2, 3): 10, (2, 4): 10, (2, 7): 10}
 
 # 아직 사이트 번호가 없는 (PSV 단계) (study, site) — PSV 리포트만 만들 수 있음
 CANDIDATE_SITES = {(1, 2), (2, 8)}
@@ -199,6 +209,13 @@ def TABLE(label, *columns, required=True):
 
 def Q(key, text, *fields):
     return (key, text, fields or STD)
+
+
+# 질문 아래 안내문 (template_question.note) — 질문 key 별
+QUESTION_NOTES = {
+    'ipmv_snapshot': 'Legend: X = IP preparation and corresponding record reviewed during the review period; '
+                     'N/A = Not applicable during the review period.',
+}
 
 
 # 상태마다 인원 수(NUMBER) 바로 뒤에 그 상태의 detail(TEXT) — 순서는 status_counts 와 같아야 함
@@ -507,17 +524,15 @@ IPMV_CHECK = (('SINGLE_SELECT', 'Response', 'Yes,No,N/A', True),
 
 
 def ipmv_sections():
+    """IPMV 는 섹션 없이 질문만 (title None)"""
     def check(key, text):
         return (key, text, IPMV_CHECK)
     return [
-        ('IP Compounding/Review Snapshot – Since Previous IPMV', [
-            Q('ipmv_snapshot', 'IP preparation and corresponding records reviewed during the review period '
-                               '(X = reviewed, N/A = not applicable)',
+        (None, [
+            Q('ipmv_snapshot', 'IP Compounding/Review Snapshot – Since Previous IPMV',
               TABLE('Snapshot', ('Subject No.', 'TEXT'), ('Random Code', 'TEXT'),
                     ('V2', 'SELECT', VISIT_MARK), ('V3', 'SELECT', VISIT_MARK), ('V4', 'SELECT', VISIT_MARK),
                     ('Comments', 'TEXTAREA'))),
-        ]),
-        ('IP Monitoring Checklist', [
             check('ipmv_records', 'Since the previous visit, applicable randomization and IP preparation records were '
                                   'reviewed and found complete and accurate, including verification of the Master '
                                   'Randomization List, applicable vial/lot information, Pharmacy Inventory Log, and '
@@ -532,8 +547,6 @@ def ipmv_sections():
                                    'personnel.'),
             check('ipmv_filing', 'Required pharmacy/IP records were complete, current, and appropriately filed, '
                                  'including applicable compounding, inventory/accountability, and temperature records.'),
-        ]),
-        ('Overall Comments', [
             Q('ipmv_overall', 'Overall comments',
               ('MULTI_SELECT', 'None', 'None', False), ('TEXTAREA', 'Comments', None, False)),
         ]),
@@ -1838,8 +1851,8 @@ def sql(v):
 
 # ===== Study 2 — IP Monitoring Visit (IPMV) =====
 # 사이트가 아니라 약국 방문 — 약국 하나가 여러 사이트의 IP 를 조제. 작성은 IP Monitor(Hannah), 리뷰는 PM → PD
-IPMV_PHARMACY = 'Northgate Compounding Pharmacy'
-IPMV_LOCATION = IPMV_PHARMACY + ' – Sites 01, 02, 03\n1180 Mill Pond Road, Ramsey, NJ 07446'
+IPMV_PHARMACY = SITE_NAME[10]
+IPMV_LOCATION = IPMV_PHARMACY + ' – Sites 01, 02, 03\n' + SITE_ADDRESS[10]
 IPMV_ATTENDEES = [(IPMV_PHARMACY, 'Lena Park', 'CPhT / Unblinded Pharmacy Technician', False)]
 COMMENTS = '["Comments"]'
 COMMENTS_AND_ACTION = '["Comments","Action Item Identified"]'
@@ -1958,23 +1971,24 @@ def build():
     for uid, name, email, role, title in USERS:
         user.add(uid, name, email, PASSWORD_HASH, role, title, True, USERS_CREATED, None if uid == ADMIN else ADMIN)
 
-    study = Table('study', ['id', 'protocol_no', 'title', 'sponsor', 'project_cd', 'drug', 'study_population',
+    study = Table('study', ['id', 'protocol_no', 'title', 'sponsor', 'project_cd', 'drug', 'indication', 'study_population',
                             'comments', 'status', 'ip_monitor_id', 'create_dttm', 'create_user_id'])
     for s in STUDIES:
-        study.add(s['id'], s['protocol_no'], s['title'], s['sponsor'], s['project_cd'], s['drug'], s['population'],
+        study.add(s['id'], s['protocol_no'], s['title'], s['sponsor'], s['project_cd'], s['drug'], s['indication'], s['population'],
                   s['comments'], 'active', IP_MONITORS.get(s['id']), s['created'], ADMIN)
 
-    site = Table('site', ['id', 'site_name', 'site_address', 'stage', 'status', 'create_dttm',
+    site = Table('site', ['id', 'site_name', 'site_address', 'is_pharmacy', 'stage', 'status', 'create_dttm',
                           'create_user_id'])
     for sid, name, addr, stage, created in SITES:
-        site.add(sid, name, addr, stage, 'active', t(created), ADMIN)
+        site.add(sid, name, addr, sid in PHARMACIES, stage, 'active', t(created), ADMIN)
 
     member = Table('study_member', ['id', 'study_id', 'user_id', 'role', 'is_pd', 'create_dttm', 'create_user_id'])
     for i, (st, uid, role, created) in enumerate(STUDY_MEMBERS, 1):
         member.add(i, st, uid, role, uid == PD, t(created), ADMIN)
 
     study_site = Table('study_site', ['id', 'study_id', 'site_id', 'site_no', 'assigned_cra_id', 'pi_name',
-                                      'crc_name', 'crc_phone', 'crc_email', 'create_dttm', 'create_user_id'])
+                                      'crc_name', 'crc_phone', 'crc_email', 'pharmacy_id', 'create_dttm',
+                                      'create_user_id'])
     # 사이트 번호는 스터디마다 01 부터 사이트 id 순.
     # CANDIDATE_SITES (PSV 단계)는 번호 없이 둠
     site_no = {}
@@ -1983,7 +1997,8 @@ def build():
                       if s_st == st and (s_st, sid) not in CANDIDATE_SITES)
         site_no.update({(st, sid): f'{n:02d}' for n, sid in enumerate(sids, 1)})
     for i, (st, sid, cra, pi, crc, phone, email, created) in enumerate(STUDY_SITES, 1):
-        study_site.add(i, st, sid, site_no.get((st, sid)), cra, pi, crc, phone, email, t(created), ADMIN)
+        study_site.add(i, st, sid, site_no.get((st, sid)), cra, pi, crc, phone, email,
+                       SITE_PHARMACY.get((st, sid)), t(created), ADMIN)
 
     # ── templates
     template = Table('report_template', ['id', 'study_id', 'report_type', 'version_no', 'nickname', 'is_active',
@@ -1991,7 +2006,7 @@ def build():
                                          'update_user_id'])
     section = Table('template_section', ['id', 'template_id', 'section_title', 'order_index', 'create_dttm',
                                          'create_user_id'])
-    question = Table('template_question', ['id', 'template_id', 'section_id', 'question_text', 'order_index',
+    question = Table('template_question', ['id', 'template_id', 'section_id', 'question_text', 'note', 'order_index',
                                            'is_deleted', 'create_dttm', 'create_user_id'])
     field = Table('template_question_field', ['id', 'question_id', 'field_label', 'answer_type', 'response',
                                               'table_columns', 'order_index', 'is_required', 'is_deleted',
@@ -2005,12 +2020,16 @@ def build():
         fields_by_q = template_fields[key] = {}
         q_order = 0
         for s_order, (title, questions) in enumerate(sections, 1):
-            sec_id += 1
-            section.add(sec_id, tid, title, s_order, created, creator)
+            # title None = 섹션 없는 질문
+            q_section = None
+            if title is not None:
+                sec_id += 1
+                section.add(sec_id, tid, title, s_order, created, creator)
+                q_section = sec_id
             for qkey, text, fields in questions:
                 q_id += 1
                 q_order += 1
-                question.add(q_id, tid, sec_id, text, q_order, False, created, creator)
+                question.add(q_id, tid, q_section, text, QUESTION_NOTES.get(qkey), q_order, False, created, creator)
                 fields_by_q[qkey] = []
                 for f_order, (ftype, label, response, required, *rest) in enumerate(fields):
                     f_id += 1

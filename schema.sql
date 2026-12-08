@@ -31,6 +31,7 @@ CREATE TABLE `study` (
     `sponsor`          VARCHAR(200)    NOT NULL                      COMMENT '스폰서',
     `project_cd`       VARCHAR(100)    NULL                          COMMENT '내부 프로젝트 코드',
     `drug`             VARCHAR(200)    NULL                          COMMENT '약물명 또는 코드',
+    `indication`       VARCHAR(300)    NULL                          COMMENT '적응증',
     `study_population` VARCHAR(50)     NULL                          COMMENT 'healthy / patient',
     `comments`         TEXT            NULL                          COMMENT '코멘트',
     `status`           VARCHAR(20)     NOT NULL DEFAULT 'active'     COMMENT 'active / closed',
@@ -72,6 +73,7 @@ CREATE TABLE `study_site` (
     `crc_name`         VARCHAR(100)    NULL                          COMMENT 'CRC 이름',
     `crc_phone`        VARCHAR(50)     NULL                          COMMENT 'CRC 전화번호',
     `crc_email`        VARCHAR(200)    NULL                          COMMENT 'CRC 이메일',
+    `pharmacy_id`      BIGINT          NULL                          COMMENT '이 사이트를 맡는 약국 FK (site.is_pharmacy = 1)',
     `create_dttm`      DATETIME(6)     NOT NULL,
     `update_dttm`      DATETIME(6)     NULL,
     `create_user_id`   BIGINT          NULL,
@@ -82,7 +84,8 @@ CREATE TABLE `study_site` (
     KEY `idx_ss_assigned_cra` (`assigned_cra_id`),
     CONSTRAINT `fk_ss_study` FOREIGN KEY (`study_id`)        REFERENCES `study` (`id`),
     CONSTRAINT `fk_ss_site`  FOREIGN KEY (`site_id`)         REFERENCES `site`  (`id`),
-    CONSTRAINT `fk_ss_cra`   FOREIGN KEY (`assigned_cra_id`) REFERENCES `user`  (`id`)
+    CONSTRAINT `fk_ss_cra`   FOREIGN KEY (`assigned_cra_id`) REFERENCES `user`  (`id`),
+    CONSTRAINT `fk_ss_pharmacy` FOREIGN KEY (`pharmacy_id`) REFERENCES `site` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='스터디-사이트 배정';
 
 CREATE TABLE `site` (
@@ -93,6 +96,7 @@ CREATE TABLE `site` (
     `crc_name`         VARCHAR(100)    NULL                          COMMENT '기본 CRC 이름',
     `crc_phone`        VARCHAR(50)     NULL                          COMMENT '기본 CRC 전화번호',
     `crc_email`        VARCHAR(200)    NULL                          COMMENT '기본 CRC 이메일',
+    `is_pharmacy`      TINYINT(1)      NOT NULL DEFAULT 0            COMMENT '약국 여부 — 스터디 사이트로 배정하지 않고 study_site.pharmacy_id 로 연결',
     `stage`          VARCHAR(20)     NOT NULL DEFAULT 'CANDIDATE'  COMMENT 'CANDIDATE / OFFICIAL',
     `status`           VARCHAR(20)     NOT NULL DEFAULT 'active'     COMMENT 'active / inactive',
     `create_dttm`      DATETIME(6)     NOT NULL,
@@ -137,6 +141,7 @@ CREATE TABLE `template_question` (
     `template_id`      BIGINT          NOT NULL                      COMMENT '템플릿 FK',
     `section_id`       BIGINT          NULL                          COMMENT '섹션 FK (nullable)',
     `question_text`    TEXT            NOT NULL                      COMMENT '질문 내용',
+    `note`             TEXT            NULL                          COMMENT '질문 아래 안내문 (범례 등). 작성 화면·PDF 에 표시',
     `order_index`      INT             NOT NULL DEFAULT 0            COMMENT '전체 순서',
     `is_deleted`       TINYINT(1)      NOT NULL DEFAULT 0            COMMENT 'soft delete',
     `create_dttm`      DATETIME(6)     NOT NULL,
@@ -336,7 +341,7 @@ CREATE TABLE `report_attendee` (
 
 CREATE TABLE `question_bank` (
     `id`             BIGINT       NOT NULL AUTO_INCREMENT       COMMENT 'PK',
-    `report_type`    VARCHAR(10)  NULL                          COMMENT 'PSV/SIV/IMV/COV, NULL이면 공통',
+    `report_type`    VARCHAR(10)  NULL                          COMMENT 'PSV/SIV/IMV/COV/IPMV, NULL이면 공통',
     `section_hint`   VARCHAR(200) NULL                          COMMENT '섹션 이름 힌트',
     `label`          TEXT         NOT NULL                      COMMENT '질문 내용',
     `order_index`    INT          NOT NULL DEFAULT 0,
