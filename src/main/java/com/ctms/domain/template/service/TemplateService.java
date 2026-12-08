@@ -152,7 +152,7 @@ public class TemplateService {
             for (TemplateQuestion q : sourceQuestions) {
                 TemplateSection mappedSection = q.getSection() != null ? sectionMap.get(q.getSection().getId()) : null;
                 TemplateQuestion copiedQuestion = questionRepository.save(TemplateQuestion.builder()
-                        .template(newTemplate).section(mappedSection).label(q.getLabel())
+                        .template(newTemplate).section(mappedSection).label(q.getLabel()).note(q.getNote())
                         .orderIndex(q.getOrderIndex()).isDeleted(false).build());
                 copyFields(q, copiedQuestion);
             }
@@ -210,6 +210,7 @@ public class TemplateService {
                         .template(newTemplate)
                         .section(mappedSection)
                         .label(q.getLabel())
+                        .note(q.getNote())
                         .orderIndex(q.getOrderIndex())
                         .isDeleted(false)
                         .build());
@@ -314,25 +315,29 @@ public class TemplateService {
                              String response, List<TableColumn> tableColumns, boolean isRequired) {}
 
     @Transactional
-    public TemplateQuestion addQuestion(Long templateId, Long sectionId, String label,
+    public TemplateQuestion addQuestion(Long templateId, Long sectionId, String label, String note,
                                         int orderIndex, List<FieldInput> fields) {
         ReportTemplate template = getTemplateById(templateId);
         TemplateSection section = sectionId != null ? getSectionById(sectionId) : null;
         TemplateQuestion question = questionRepository.save(TemplateQuestion.builder()
-                .template(template).section(section).label(label)
+                .template(template).section(section).label(label).note(blankToNull(note))
                 .orderIndex(orderIndex).isDeleted(false).build());
         syncFields(question, fields);
         return question;
     }
 
     @Transactional
-    public TemplateQuestion updateQuestion(Long questionId, Long sectionId, String label,
+    public TemplateQuestion updateQuestion(Long questionId, Long sectionId, String label, String note,
                                            int orderIndex, List<FieldInput> fields) {
         TemplateQuestion question = getQuestionById(questionId);
         TemplateSection section = sectionId != null ? getSectionById(sectionId) : null;
-        question.update(section, label, orderIndex);
+        question.update(section, label, blankToNull(note), orderIndex);
         syncFields(question, fields);
         return question;
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 
     /** 질문과 그 입력칸을 함께 소프트 삭제 — 기존 ReportAnswer의 field 참조를 보존함 */

@@ -42,6 +42,11 @@ public class Site extends BaseEntity {
     @Column(name = "crc_email", length = 200)
     private String crcEmail;
 
+    /** 약국 — 스터디 사이트로 배정하지 않고 study_site.pharmacy 로 연결. PI 없음 */
+    @Builder.Default
+    @Column(name = "is_pharmacy", nullable = false)
+    private boolean pharmacy = false;
+
     @Builder.Default
     @Column(nullable = false, length = 20)
     private String stage = STAGE_CANDIDATE;
@@ -50,13 +55,15 @@ public class Site extends BaseEntity {
     @Column(nullable = false, length = 20)
     private String status = STATUS_ACTIVE;
 
-    public void update(String siteName, String siteAddress) {
+    public void update(String siteName, String siteAddress, boolean pharmacy) {
         this.siteName    = siteName;
         this.siteAddress = siteAddress;
+        this.pharmacy    = pharmacy;
+        if (pharmacy) this.piName = null;
     }
 
     public void updateContacts(String piName, String crcName, String crcPhone, String crcEmail) {
-        this.piName   = piName;
+        this.piName   = pharmacy ? null : piName;
         this.crcName  = crcName;
         this.crcPhone = crcPhone;
         this.crcEmail = crcEmail;

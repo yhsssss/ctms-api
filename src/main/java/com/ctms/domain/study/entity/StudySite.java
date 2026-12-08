@@ -51,6 +51,15 @@ public class StudySite extends BaseEntity {
     @Column(name = "crc_email", length = 200)
     private String crcEmail;
 
+    /** 이 사이트를 맡는 약국 (site.is_pharmacy) — IPMV 방문 장소 후보 */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "pharmacy_id")
+    private Site pharmacy;
+
+    public void setPharmacy(Site pharmacy) {
+        this.pharmacy = pharmacy;
+    }
+
     /** 담당자는 사이트의 기본값으로 시작 — 이후 스터디별로 고쳐도 사이트 쪽은 바뀌지 않음 */
     public static StudySite of(Study study, Site site, String siteNo, User assignedCra) {
         StudySite ss = new StudySite();

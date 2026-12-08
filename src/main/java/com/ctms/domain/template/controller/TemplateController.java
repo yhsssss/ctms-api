@@ -210,7 +210,7 @@ public class TemplateController {
                                                      @AuthenticationPrincipal UserPrincipal principal) {
         templateService.requireEditable(templateId, principal);
         TemplateQuestion question = templateService.addQuestion(
-                templateId, req.sectionId(), req.label(), req.orderIndex(), req.toFieldInputs());
+                templateId, req.sectionId(), req.label(), req.note(), req.orderIndex(), req.toFieldInputs());
         return ApiResponse.ok(QuestionResponse.from(question, templateService.getFields(question.getId())));
     }
 
@@ -221,7 +221,7 @@ public class TemplateController {
                                                         @AuthenticationPrincipal UserPrincipal principal) {
         templateService.requireEditableQuestion(questionId, principal);
         TemplateQuestion question = templateService.updateQuestion(
-                questionId, req.sectionId(), req.label(), req.orderIndex(), req.toFieldInputs());
+                questionId, req.sectionId(), req.label(), req.note(), req.orderIndex(), req.toFieldInputs());
         return ApiResponse.ok(QuestionResponse.from(question, templateService.getFields(question.getId())));
     }
 
@@ -247,6 +247,7 @@ public class TemplateController {
                         templateId,
                         null,   // sectionId — 사용자가 나중에 이동 가능
                         bank.getLabel(),
+                        null,
                         startOrder + req.questionBankIds().indexOf(bank.getId()),
                         // 입력칸은 사본 — 이후 뱅크 항목을 고쳐도 가져간 질문은 바뀌지 않음
                         bank.getFields().stream()
@@ -283,6 +284,7 @@ public class TemplateController {
     public record QuestionRequest(
             Long sectionId,
             @NotBlank String label,
+            String note,
             int orderIndex,
             @NotEmpty List<@Valid FieldRequest> fields) {
 
@@ -327,7 +329,7 @@ public class TemplateController {
         }
     }
 
-    public record QuestionResponse(Long id, Long sectionId, String label,
+    public record QuestionResponse(Long id, Long sectionId, String label, String note,
                                    int orderIndex, List<FieldResponse> fields) {
         static QuestionResponse from(TemplateQuestion q, List<TemplateQuestionField> fields) {
             return new QuestionResponse(
@@ -335,6 +337,7 @@ public class TemplateController {
                     // 지연 프록시의 id만 읽으므로 초기화가 일어나지 않음
                     q.getSection() != null ? q.getSection().getId() : null,
                     q.getLabel(),
+                    q.getNote(),
                     q.getOrderIndex(),
                     fields.stream().map(FieldResponse::from).toList());
         }

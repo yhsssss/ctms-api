@@ -40,7 +40,7 @@ public class StudyController {
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<StudyResponse> create(@Valid @RequestBody StudyRequest request) {
         Study study = studyService.createStudy(request.protocolNo(), request.title(), request.sponsor(),
-                request.projectCd(), request.drug(), request.studyPopulation(),
+                request.projectCd(), request.drug(), request.indication(), request.studyPopulation(),
                 request.comments());
         return ApiResponse.ok(StudyResponse.from(study));
     }
@@ -50,7 +50,7 @@ public class StudyController {
     public ApiResponse<StudyResponse> update(@PathVariable Long studyId,
                                              @Valid @RequestBody StudyRequest request) {
         Study study = studyService.updateStudy(studyId, request.protocolNo(), request.title(),
-                request.sponsor(), request.projectCd(), request.drug(),
+                request.sponsor(), request.projectCd(), request.drug(), request.indication(),
                 request.studyPopulation(), request.comments());
         return ApiResponse.ok(StudyResponse.from(study));
     }
@@ -155,6 +155,15 @@ public class StudyController {
                 request.piName(), request.crcName(), request.crcPhone(), request.crcEmail())));
     }
 
+    /** 사이트를 맡는 약국 — pharmacyId 를 생략하면 해제 */
+    @PatchMapping("/{studyId}/sites/{siteId}/pharmacy")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
+    public ApiResponse<SiteResponse> setSitePharmacy(@PathVariable Long studyId, @PathVariable Long siteId,
+                                                     @RequestBody(required = false) PharmacyRequest request) {
+        Long pharmacyId = request == null ? null : request.pharmacyId();
+        return ApiResponse.ok(SiteResponse.from(studyService.setSitePharmacy(studyId, siteId, pharmacyId)));
+    }
+
     @DeleteMapping("/{studyId}/sites/{siteId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<Void> unassignSite(@PathVariable Long studyId, @PathVariable Long siteId) {
@@ -166,17 +175,17 @@ public class StudyController {
 
     public record StudyRequest(
             @NotBlank String protocolNo, @NotBlank String title, @NotBlank String sponsor,
-            String projectCd, String drug, String studyPopulation,
+            String projectCd, String drug, String indication, String studyPopulation,
             String comments) {}
 
     public record StudyResponse(Long id, String protocolNo, String title, String sponsor,
-                                String projectCd, String drug,
+                                String projectCd, String drug, String indication,
                                 String studyPopulation, String comments, String status,
                                 /** IP Monitor(Unblinded) — IPMV 작성자. 지정 전이면 null */
                                 Long ipMonitorId, String ipMonitorName) {
         static StudyResponse from(Study s) {
             return new StudyResponse(s.getId(), s.getProtocolNo(), s.getTitle(), s.getSponsor(),
-                    s.getProjectCd(), s.getDrug(), s.getStudyPopulation(),
+                    s.getProjectCd(), s.getDrug(), s.getIndication(), s.getStudyPopulation(),
                     s.getComments(), s.getStatus(),
                     s.getIpMonitor() != null ? s.getIpMonitor().getId() : null,
                     s.getIpMonitor() != null ? s.getIpMonitor().getName() : null);
@@ -204,6 +213,8 @@ public class StudyController {
 
     public record SiteNoRequest(String siteNo) {}
 
+    public record PharmacyRequest(Long pharmacyId) {}
+
     public record NextSiteNoResponse(String siteNo) {}
 
     public record SiteContactRequest(String piName, String crcName,
@@ -212,15 +223,20 @@ public class StudyController {
     public record SiteResponse(Long id, String siteNo, String siteName, String siteAddress,
                                String stage, String status,
                                Long assignedCraId, String assignedCraName,
-                               String piName, String crcName, String crcPhone, String crcEmail) {
+                               String piName, String crcName, String crcPhone, String crcEmail,
+                               Long pharmacyId, String pharmacyName, String pharmacyAddress) {
         static SiteResponse from(StudySite ss) {
             Site s = ss.getSite();
             User cra = ss.getAssignedCra();
+            Site ph = ss.getPharmacy();
             return new SiteResponse(s.getId(), ss.getSiteNo(), s.getSiteName(), s.getSiteAddress(),
                     s.getStage(), s.getStatus(),
                     cra == null ? null : cra.getId(),
                     cra == null ? null : cra.getName(),
-                    ss.getPiName(), ss.getCrcName(), ss.getCrcPhone(), ss.getCrcEmail());
+                    ss.getPiName(), ss.getCrcName(), ss.getCrcPhone(), ss.getCrcEmail(),
+                    ph == null ? null : ph.getId(),
+                    ph == null ? null : ph.getSiteName(),
+                    ph == null ? null : ph.getSiteAddress());
         }
     }
 }

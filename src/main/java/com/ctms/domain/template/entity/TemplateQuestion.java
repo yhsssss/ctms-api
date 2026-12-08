@@ -31,6 +31,10 @@ public class TemplateQuestion extends BaseEntity {
     @Column(name = "question_text", nullable = false, columnDefinition = "TEXT")
     private String label;
 
+    /** 질문 아래 안내문 (범례 등) */
+    @Column(columnDefinition = "TEXT")
+    private String note;
+
     @Column(name = "order_index", nullable = false)
     private int orderIndex;
 
@@ -38,9 +42,10 @@ public class TemplateQuestion extends BaseEntity {
     @Column(name = "is_deleted", nullable = false)
     private boolean isDeleted = false;
 
-    public void update(TemplateSection section, String label, int orderIndex) {
+    public void update(TemplateSection section, String label, String note, int orderIndex) {
         this.section = section;
         this.label = label;
+        this.note = note;
         this.orderIndex = orderIndex;
     }
 

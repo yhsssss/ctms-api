@@ -38,7 +38,7 @@ public class StudyService {
 
     @Transactional
     public Study createStudy(String protocolNo, String title, String sponsor, String projectCd,
-                             String drug, String studyPopulation, String comments) {
+                             String drug, String indication, String studyPopulation, String comments) {
         if (studyRepository.existsByProtocolNo(protocolNo)) {
             throw new BusinessException(ErrorCode.STUDY_PROTOCOL_NO_DUPLICATE);
         }
@@ -47,13 +47,13 @@ public class StudyService {
         }
         return studyRepository.save(Study.builder()
                 .protocolNo(protocolNo).title(title).sponsor(sponsor).projectCd(projectCd)
-                .drug(drug).studyPopulation(studyPopulation)
+                .drug(drug).indication(indication).studyPopulation(studyPopulation)
                 .comments(comments).build());
     }
 
     @Transactional
     public Study updateStudy(Long studyId, String protocolNo, String title, String sponsor,
-                             String projectCd, String drug,
+                             String projectCd, String drug, String indication,
                              String studyPopulation, String comments) {
         Study study = getById(studyId);
         if (studyRepository.existsByProtocolNoAndIdNot(protocolNo, studyId)) {
@@ -62,7 +62,7 @@ public class StudyService {
         if (StringUtils.hasText(projectCd) && studyRepository.existsByProjectCdAndIdNot(projectCd, studyId)) {
             throw new BusinessException(ErrorCode.STUDY_PROJECT_CD_DUPLICATE);
         }
-        study.update(protocolNo, title, sponsor, projectCd, drug, studyPopulation, comments);
+        study.update(protocolNo, title, sponsor, projectCd, drug, indication, studyPopulation, comments);
         return study;
     }
 
@@ -151,6 +151,9 @@ public class StudyService {
         if (!site.isActive()) {
             throw new BusinessException(ErrorCode.SITE_IS_INACTIVE);
         }
+        if (site.isPharmacy()) {
+            throw new BusinessException(ErrorCode.SITE_IS_PHARMACY);
+        }
         String no = StringUtils.hasText(siteNo) ? normalizeSiteNo(siteNo) : null;
         if (no != null && studySiteRepository.existsByStudyIdAndSiteNo(studyId, no)) {
             throw new BusinessException(ErrorCode.SITE_NO_DUPLICATE);
@@ -217,6 +220,22 @@ public class StudyService {
         StudySite studySite = studySiteRepository.findByStudyIdAndSiteIdWithSiteAndCra(studyId, siteId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.SITE_NOT_ASSIGNED));
         studySite.updateContacts(piName, crcName, crcPhone, crcEmail);
+        return studySite;
+    }
+
+    /** 사이트를 맡는 약국 지정 — pharmacyId 가 null 이면 해제 */
+    @Transactional
+    public StudySite setSitePharmacy(Long studyId, Long siteId, Long pharmacyId) {
+        StudySite studySite = studySiteRepository.findByStudyIdAndSiteIdWithSiteAndCra(studyId, siteId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.SITE_NOT_ASSIGNED));
+        Site pharmacy = null;
+        if (pharmacyId != null) {
+            pharmacy = siteRepository.findById(pharmacyId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.SITE_NOT_FOUND));
+            if (!pharmacy.isPharmacy()) throw new BusinessException(ErrorCode.SITE_NOT_PHARMACY);
+            if (!pharmacy.isActive()) throw new BusinessException(ErrorCode.SITE_IS_INACTIVE);
+        }
+        studySite.setPharmacy(pharmacy);
         return studySite;
     }
 

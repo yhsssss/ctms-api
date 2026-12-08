@@ -53,7 +53,8 @@
     </select>
 
     <select id="countSitesByStage" resultType="long">
-        SELECT COUNT(*) FROM site si WHERE si.stage = #{stage}
+        <!-- 약국은 임상기관 수에서 뺌 -->
+        SELECT COUNT(*) FROM site si WHERE si.stage = #{stage} AND si.is_pharmacy = 0
     </select>
 
     <select id="countSitesAssignedToCra" resultType="long">

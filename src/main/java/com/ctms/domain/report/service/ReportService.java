@@ -146,6 +146,7 @@ public class ReportService {
 
     // ── IPMV (IP Monitoring Visit) ────────────────────────────────────────────────
     // 사이트가 아니라 약국 방문이라 스터디 단위(site 없음). 장소는 visitLocation 에 직접 입력.
+    // 목록은 Monitoring Reports 에 함께 (searchWithIpmv).
     // 작성자는 스터디 IP Monitor 1명(역할 무관), 리뷰는 다른 리포트처럼 PM/PA → PD.
     // 작성·리뷰 중에는 IP Monitor · 스터디 PM · ADMIN 만, 승인되면 다른 리포트처럼 Final Reports 에서 모두 열람
 
@@ -408,6 +409,21 @@ public class ReportService {
         if (siteId == null && (reportType == null || IPMV.equals(reportType))) {
             rows.addAll(reportMapper.findReportsByCondition(studyId, null, IPMV, approved,
                     null, null, null, false, true));
+        }
+        return rows;
+    }
+
+    /** Monitoring Reports 목록 — 사이트 리포트 + IPMV(IPMV 열람 범위) */
+    @Transactional(readOnly = true)
+    public List<ReportSummaryDto> searchWithIpmv(Long studyId, Long siteId, String reportType,
+                                                 String status, Long craId, Long actorId) {
+        List<ReportSummaryDto> rows = new ArrayList<>();
+        if (!IPMV.equals(reportType)) {
+            rows.addAll(search(studyId, siteId, reportType, status, craId, actorId));
+        }
+        // 사이트·담당 CRA 로 거르면 IPMV 는 해당 없음
+        if (siteId == null && craId == null && (reportType == null || IPMV.equals(reportType))) {
+            rows.addAll(searchIpmv(studyId, status, actorId));
         }
         return rows;
     }

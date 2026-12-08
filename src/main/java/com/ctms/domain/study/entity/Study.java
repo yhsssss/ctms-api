@@ -32,6 +32,9 @@ public class Study extends BaseEntity {
     @Column(length = 200)
     private String drug;
 
+    @Column(length = 300)
+    private String indication;
+
     @Column(name = "study_population", length = 50)
     private String studyPopulation;
 
@@ -53,12 +56,13 @@ public class Study extends BaseEntity {
     public void setIpMonitor(User ipMonitor) { this.ipMonitor = ipMonitor; }
 
     public void update(String protocolNo, String title, String sponsor, String projectCd,
-                       String drug, String studyPopulation, String comments) {
+                       String drug, String indication, String studyPopulation, String comments) {
         this.protocolNo = protocolNo;
         this.title = title;
         this.sponsor = sponsor;
         this.projectCd = projectCd;
         this.drug = drug;
+        this.indication = indication;
         this.studyPopulation = studyPopulation;
         this.comments = comments;
     }

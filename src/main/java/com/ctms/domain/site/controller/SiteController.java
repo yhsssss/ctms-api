@@ -32,7 +32,7 @@ public class SiteController {
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<SiteResponse> create(@Valid @RequestBody SiteRequest request) {
-        Site site = siteService.createSite(request.siteName(), request.siteAddress(),
+        Site site = siteService.createSite(request.siteName(), request.siteAddress(), request.pharmacy(),
                 request.piName(), request.crcName(), request.crcPhone(), request.crcEmail());
         return ApiResponse.ok(SiteResponse.from(site));
     }
@@ -41,7 +41,7 @@ public class SiteController {
     @PreAuthorize("hasAnyRole('ADMIN', 'PM')")
     public ApiResponse<SiteResponse> update(@PathVariable Long siteId,
                                             @Valid @RequestBody SiteRequest request) {
-        Site site = siteService.updateSite(siteId, request.siteName(), request.siteAddress(),
+        Site site = siteService.updateSite(siteId, request.siteName(), request.siteAddress(), request.pharmacy(),
                 request.piName(), request.crcName(), request.crcPhone(), request.crcEmail());
         return ApiResponse.ok(SiteResponse.from(site));
     }
@@ -66,18 +66,18 @@ public class SiteController {
         return ApiResponse.ok();
     }
 
-    public record SiteRequest(@NotBlank String siteName, String siteAddress,
+    public record SiteRequest(@NotBlank String siteName, String siteAddress, boolean pharmacy,
                               String piName, String crcName, String crcPhone, @Email String crcEmail) {}
 
     public record StatusRequest(@NotBlank String status) {}
 
     /** 스터디 밖의 사이트에는 번호가 없음 — 화면은 id 로 표시. 번호는 스터디별 응답(siteNo)에 있음 */
     public record SiteResponse(Long id, String siteName,
-                               String siteAddress, String stage, String status,
+                               String siteAddress, String stage, String status, boolean pharmacy,
                                String piName, String crcName, String crcPhone, String crcEmail) {
         static SiteResponse from(Site s) {
             return new SiteResponse(s.getId(), s.getSiteName(),
-                    s.getSiteAddress(), s.getStage(), s.getStatus(),
+                    s.getSiteAddress(), s.getStage(), s.getStatus(), s.isPharmacy(),
                     s.getPiName(), s.getCrcName(), s.getCrcPhone(), s.getCrcEmail());
         }
     }

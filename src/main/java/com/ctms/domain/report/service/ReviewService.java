@@ -259,6 +259,7 @@ public class ReviewService {
               .no { width: 8%; text-align: center; }
               .resp { width: 18%; }
               .qtext { margin: 0; }
+              .qnote { margin: 4px 0 0; font-size: 10.5px; white-space: pre-line; }
               /* 서술형 답변 — 질문과는 위의 'Comment' 라벨로 구분. 색·기울임은 작성자가 고른 곳에만 */
               .narr { margin: 6px 0 0; }
               .narr-label { margin: 6px 0 0; font-size: 11px; color: #666; }
@@ -289,6 +290,9 @@ public class ReviewService {
         row(studyRows, cfg, "studyInfo", "protocolNo", "Protocol No.", study.getProtocolNo());
         row(studyRows, cfg, "studyInfo", "projectCd", "Project Code", study.getProjectCd());
         row(studyRows, cfg, "studyInfo", "drug", "Drug", study.getDrug());
+        if (study.getIndication() != null && !study.getIndication().isBlank()) {
+            row(studyRows, cfg, "studyInfo", "indication", "Indication", study.getIndication());
+        }
         row(studyRows, cfg, "studyInfo", "studyPopulation", "Study Population", study.getStudyPopulation());
         section(b, "Study Information", studyRows);
 
@@ -641,7 +645,10 @@ public class ReviewService {
             b.append("<tr><td class=\"no\">").append(numbering.questions().getOrDefault(question.getId(), ""))
              .append("</td>")
              .append("<td><p class=\"qtext\">").append(esc(question.getLabel())).append("</p>")
-             .append(narrative).append("</td>")
+             .append(narrative)
+             .append(question.getNote() == null || question.getNote().isBlank() ? ""
+                     : "<p class=\"qnote\">" + esc(question.getNote()) + "</p>")
+             .append("</td>")
              .append("<td class=\"resp\">")
              .append(response.isEmpty() ? "<span class=\"empty\">—</span>" : response)
              .append("</td></tr>");

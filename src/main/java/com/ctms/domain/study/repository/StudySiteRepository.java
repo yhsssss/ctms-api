@@ -12,16 +12,17 @@ public interface StudySiteRepository extends JpaRepository<StudySite, Long> {
     boolean existsByStudyIdAndSiteId(Long studyId, Long siteId);
     boolean existsByStudyId(Long studyId);
     boolean existsBySiteId(Long siteId);
+    boolean existsByPharmacyId(Long pharmacyId);
     boolean existsByStudyIdAndAssignedCraId(Long studyId, Long craId);
     void deleteByStudyIdAndSiteId(Long studyId, Long siteId);
     Optional<StudySite> findByStudyIdAndSiteId(Long studyId, Long siteId);
     void deleteByStudyId(Long studyId);
 
-    @Query("SELECT ss FROM StudySite ss JOIN FETCH ss.site s LEFT JOIN FETCH ss.assignedCra " +
+    @Query("SELECT ss FROM StudySite ss JOIN FETCH ss.site s LEFT JOIN FETCH ss.assignedCra LEFT JOIN FETCH ss.pharmacy " +
            "WHERE ss.study.id = :studyId ORDER BY CASE WHEN ss.siteNo IS NULL THEN 1 ELSE 0 END, ss.siteNo")
     List<StudySite> findByStudyIdWithSiteAndCra(Long studyId);
 
-    @Query("SELECT ss FROM StudySite ss JOIN FETCH ss.site s LEFT JOIN FETCH ss.assignedCra " +
+    @Query("SELECT ss FROM StudySite ss JOIN FETCH ss.site s LEFT JOIN FETCH ss.assignedCra LEFT JOIN FETCH ss.pharmacy " +
            "WHERE ss.study.id = :studyId AND s.id = :siteId")
     Optional<StudySite> findByStudyIdAndSiteIdWithSiteAndCra(Long studyId, Long siteId);
 

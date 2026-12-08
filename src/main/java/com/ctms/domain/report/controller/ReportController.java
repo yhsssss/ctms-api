@@ -45,7 +45,7 @@ public class ReportController {
             @RequestParam(required = false) Long craId,
             @AuthenticationPrincipal UserPrincipal principal) {
         return ApiResponse.ok(
-                reportService.search(studyId, siteId, reportType, status, craId, principal.getId()));
+                reportService.searchWithIpmv(studyId, siteId, reportType, status, craId, principal.getId()));
     }
 
     /**
@@ -345,7 +345,7 @@ public class ReportController {
             String reportType, Long templateId, Integer versionNo, String status,
             // ── Study Information (header) ─────────────────────────────
             String client, String protocolNo, String projectCd,
-            String drug, String studyPopulation,
+            String drug, String indication, String studyPopulation,
             // ── Investigator Information (header) ──────────────────────
             String piName, String siteNo, String siteAddress,
             // ── Trip Information ───────────────────────────────────────
@@ -400,6 +400,7 @@ public class ReportController {
                     r.getStudy().getProtocolNo(),
                     r.getStudy().getProjectCd(),
                     r.getStudy().getDrug(),
+                    r.getStudy().getIndication(),
                     r.getStudy().getStudyPopulation(),
                     // Investigator Information
                     piName,

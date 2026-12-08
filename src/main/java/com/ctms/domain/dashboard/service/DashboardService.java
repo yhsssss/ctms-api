@@ -90,7 +90,7 @@ public class DashboardService {
     }
 
     /**
-     * IPMV 는 pipeline·집계에 섞지 않고(IP Monitoring Reports 에서 따로) 할 일이 있을 때만 카드로 알림.
+     * IPMV 는 pipeline·집계에 섞지 않고 할 일이 있을 때만 카드로 알림.
      * IP Monitor 는 역할과 무관하므로 역할별 구성과 별개로 붙임
      */
     private void addIpmvQueues(User actor, List<Queue> queues) {
@@ -100,7 +100,7 @@ public class DashboardService {
                     List.of(ReportStatus.DRAFT, ReportStatus.REVISION_REQUESTED));
             if (toFinish > 0) {
                 queues.add(new Queue("ipmvToFinish", "IP Monitoring reports to finish", toFinish,
-                        "warn", "/reports/ipmv"));
+                        "warn", "/reports"));
             }
         }
         if (actor.getRole() == Role.PM) {
@@ -110,7 +110,7 @@ public class DashboardService {
                     List.of(ReportStatus.SUBMITTED, ReportStatus.IN_REVIEW, ReportStatus.PD_REVIEW));
             if (toReview > 0) {
                 queues.add(new Queue("ipmvReview", "IP Monitoring reports in review", toReview,
-                        "normal", "/reports/ipmv"));
+                        "normal", "/reports"));
             }
         }
     }
