@@ -517,14 +517,14 @@ def ipmv_header_config():
 
 
 VISIT_MARK = ('X', 'N/A')
-# Yes/No/N/A + 코멘트·조치 항목 표시 + 세부 내용 — 양식의 체크리스트 한 줄
+# Yes/No/N/A + 코멘트 표시 + 세부 내용 — 양식의 체크리스트 한 줄. Action Item 은 질문마다 붙는 기능으로 (AI question=)
 IPMV_CHECK = (('SINGLE_SELECT', 'Response', 'Yes,No,N/A', True),
-              ('MULTI_SELECT', 'Comments/Action Item', 'Comments,Action Item Identified', False),
+              ('MULTI_SELECT', 'Comments', 'Comments', False),
               ('TEXTAREA', 'Details', None, False))
 
 
 def ipmv_sections():
-    """IPMV 는 섹션 없이 질문만 (title None)"""
+    """IPMV 는 제목 없는 섹션 하나에 질문만 (title None)"""
     def check(key, text):
         return (key, text, IPMV_CHECK)
     return [
@@ -754,10 +754,10 @@ def attendees(site_id, site_names, cro_names, sponsor_study=None, sponsor_names=
     return out
 
 
-def AI(key, identified=None, desc=None, interim=None, assigned=None, status='OPEN', resolved=None):
-    """리포트 조치 항목. 같은 key 가 다시 나오면 같은 트래커 항목을 가져온 것으로 봄"""
+def AI(key, identified=None, desc=None, interim=None, assigned=None, status='OPEN', resolved=None, question=None):
+    """리포트 조치 항목. 같은 key 가 다시 나오면 같은 트래커 항목을 가져온 것으로 봄. question = 체크한 질문 key"""
     return dict(key=key, identified=identified, desc=desc, interim=interim, assigned=assigned,
-                status=status, resolved=resolved)
+                status=status, resolved=resolved, question=question)
 
 
 def approved_flow(cra, pm, created, submitted, review, approved):
@@ -1855,7 +1855,6 @@ IPMV_PHARMACY = SITE_NAME[10]
 IPMV_LOCATION = IPMV_PHARMACY + ' – Sites 01, 02, 03\n' + SITE_ADDRESS[10]
 IPMV_ATTENDEES = [(IPMV_PHARMACY, 'Lena Park', 'CPhT / Unblinded Pharmacy Technician', False)]
 COMMENTS = '["Comments"]'
-COMMENTS_AND_ACTION = '["Comments","Action Item Identified"]'
 
 report(
     study=2, site=None, type='IPMV', template='B_IPMV', visit_type='ON_SITE', visit_date='2026-09-15',
@@ -1875,7 +1874,7 @@ report(
                                           'available documents and confirmed that all records were complete and accurate.'),
         'ipmv_accountability': ('Yes', COMMENTS, 'Some used vials were discarded by the lab. However, reconciliation '
                                                  'confirmed correct IP preparation per the assigned randomization number.'),
-        'ipmv_storage': ('Yes', COMMENTS_AND_ACTION, 'Minor, short-term excursions occurred during stocking and '
+        'ipmv_storage': ('Yes', COMMENTS, 'Minor, short-term excursions occurred during stocking and '
                                                      'restocking activities.'),
         'ipmv_handling': ('Yes', None, 'The Monitor reviewed the IP preparation records against the Master '
                                        'Randomization List and relevant documents, and found no issues.'),
@@ -1890,7 +1889,7 @@ report(
     actions=[
         AI('ipmv1_temp', '2026-09-15', 'Confirm the details and circumstances of the storage temperature excursion, '
                                        'including how it was managed, and assess whether it had any impact on the IP.',
-           None, 'Site'),
+           None, 'Site', question='ipmv_storage'),
         AI('ipmv1_retain', '2026-09-15', 'Reinstruct the pharmacy that only the DP-A vial should be retained after '
                                          'IP compounding, labeled with the IP lot number; all other used vials and '
                                          'boxes should be discarded.', None, 'KCRN'),
@@ -2011,26 +2010,25 @@ def build():
     field = Table('template_question_field', ['id', 'question_id', 'field_label', 'answer_type', 'response',
                                               'table_columns', 'order_index', 'is_required', 'is_deleted',
                                               'create_dttm', 'create_user_id'])
-    template_ids, template_fields = {}, {}
+    template_ids, template_fields, template_questions = {}, {}, {}
     sec_id = q_id = f_id = 0
     for tid, (key, st, rtype, ver, active, nickname, created, creator, header, sections) in enumerate(TEMPLATES, 1):
         created = t(created)
         template.add(tid, st, rtype, ver, nickname, active, header, created, created, creator, creator)
         template_ids[key] = tid
         fields_by_q = template_fields[key] = {}
+        q_ids = template_questions[key] = {}
         q_order = 0
         for s_order, (title, questions) in enumerate(sections, 1):
-            # title None = 섹션 없는 질문
-            q_section = None
-            if title is not None:
-                sec_id += 1
-                section.add(sec_id, tid, title, s_order, created, creator)
-                q_section = sec_id
+            # title None = 제목 없는 섹션 — 제목 줄 없이 질문만 나옴 (에디터의 "No section")
+            sec_id += 1
+            section.add(sec_id, tid, title or '', s_order, created, creator)
             for qkey, text, fields in questions:
                 q_id += 1
                 q_order += 1
-                question.add(q_id, tid, q_section, text, QUESTION_NOTES.get(qkey), q_order, False, created, creator)
+                question.add(q_id, tid, sec_id, text, QUESTION_NOTES.get(qkey), q_order, False, created, creator)
                 fields_by_q[qkey] = []
+                q_ids[qkey] = q_id
                 for f_order, (ftype, label, response, required, *rest) in enumerate(fields):
                     f_id += 1
                     columns = rest[0] if rest else None
@@ -2057,7 +2055,8 @@ def build():
                                        'create_user_id'])
     report_item = Table('report_action_item', ['id', 'report_id', 'identified_date', 'description',
                                                'interim_description', 'assigned_to', 'status', 'resolved_date',
-                                               'source_item_id', 'order_index', 'create_dttm', 'create_user_id'])
+                                               'source_item_id', 'question_id', 'order_index', 'create_dttm',
+                                               'create_user_id'])
 
     tracker = {}          # (study, site, key) -> dict
     tracker_order = []
@@ -2143,14 +2142,17 @@ def build():
         # 조치 항목 — 처음 나온 key 는 트래커 항목을 새로 만듦
         report_items = []
         for order, it in enumerate(r.get('actions', [])):
+            q_ref = template_questions[tkey][it['question']] if it['question'] else None
             if sid is None:
                 # IPMV — 사이트 트래커가 없어 리포트 안에만 둠
                 row = dict(identifiedDate=it['identified'], description=it['desc'], interimDescription=it['interim'],
-                           assignedTo=it['assigned'], status=it['status'], resolvedDate=it['resolved'])
+                           assignedTo=it['assigned'], status=it['status'], resolvedDate=it['resolved'],
+                           questionId=str(q_ref) if q_ref else None)
                 report_items.append(row)
                 item_id += 1
                 report_item.add(item_id, rid, d(row['identifiedDate']), row['description'], row['interimDescription'],
-                                row['assignedTo'], row['status'], d(row['resolvedDate']), None, order, created, cra)
+                                row['assignedTo'], row['status'], d(row['resolvedDate']), None, q_ref, order,
+                                created, cra)
                 continue
             tk = (st, sid, it['key'])
             if tk not in tracker:
@@ -2161,11 +2163,13 @@ def build():
             src = tracker[tk]
             src.update(resolution=it['interim'], status=it['status'], resolved=it['resolved'], updated=last_dt)
             row = dict(identifiedDate=src['identified'], description=src['desc'], interimDescription=it['interim'],
-                       assignedTo=src['assigned'], status=it['status'], resolvedDate=it['resolved'])
+                       assignedTo=src['assigned'], status=it['status'], resolvedDate=it['resolved'],
+                       questionId=str(q_ref) if q_ref else None)
             report_items.append(row)
             item_id += 1
             report_item.add(item_id, rid, d(row['identifiedDate']), row['description'], row['interimDescription'],
-                            row['assignedTo'], row['status'], d(row['resolvedDate']), src['id'], order, created, cra)
+                            row['assignedTo'], row['status'], d(row['resolvedDate']), src['id'], q_ref, order,
+                            created, cra)
 
         # 제출 스냅샷 — 제출/재제출마다 1건. 그 시점 값이 지금과 달랐으면 snapshots 로 덮음
         seq = 0

@@ -243,13 +243,15 @@ CREATE TABLE `report_action_item` (
     `status`              VARCHAR(20)  NOT NULL DEFAULT 'OPEN'       COMMENT 'OPEN / RESOLVED',
     `resolved_date`       DATE         NULL                          COMMENT '해결 일자',
     `source_item_id`      BIGINT       NULL                          COMMENT '가져온 site_action_item. 사본이므로 이후 내용은 서로 독립',
+    `question_id`         BIGINT       NULL                          COMMENT '이 항목이 나온 질문 FK (질문의 Action item 체크). 직접 추가·트래커에서 가져온 항목은 NULL',
     `order_index`         INT          NOT NULL DEFAULT 0            COMMENT '표시 순서',
     `create_dttm`         DATETIME(6)  NOT NULL,
     `create_user_id`      BIGINT       NULL,
     PRIMARY KEY (`id`),
     KEY `ix_rai_report` (`report_id`, `order_index`),
     CONSTRAINT `fk_rai_report` FOREIGN KEY (`report_id`) REFERENCES `report` (`id`),
-    CONSTRAINT `fk_rai_source` FOREIGN KEY (`source_item_id`) REFERENCES `site_action_item` (`id`)
+    CONSTRAINT `fk_rai_source` FOREIGN KEY (`source_item_id`) REFERENCES `site_action_item` (`id`),
+    CONSTRAINT `fk_rai_question` FOREIGN KEY (`question_id`) REFERENCES `template_question` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='리포트 조치 항목';
 
 CREATE TABLE `report_answer` (
