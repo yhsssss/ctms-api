@@ -1,6 +1,8 @@
 package com.ctms.domain.template.controller;
 
 import com.ctms.common.ApiResponse;
+import com.ctms.common.exception.BusinessException;
+import com.ctms.common.exception.ErrorCode;
 import com.ctms.domain.questionbank.entity.QuestionBankField;
 import com.ctms.domain.questionbank.service.QuestionBankService;
 import com.ctms.domain.report.service.ReviewService;
@@ -23,6 +25,7 @@ import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -256,11 +259,18 @@ public class TemplateController {
             @RequestBody ImportFromBankRequest req,
             @AuthenticationPrincipal UserPrincipal principal) {
         templateService.requireEditable(templateId, principal);
-        int startOrder = templateService.getQuestions(templateId).size();
+        if (req.sectionId() != null && templateService.getSections(templateId).stream()
+                .noneMatch(s -> s.getId().equals(req.sectionId()))) {
+            throw new BusinessException(ErrorCode.SECTION_NOT_FOUND);
+        }
+        // 드롭한 섹션(없으면 섹션 밖)의 맨 뒤에 붙임
+        int startOrder = (int) templateService.getQuestions(templateId).stream()
+                .filter(q -> Objects.equals(q.getSection() != null ? q.getSection().getId() : null, req.sectionId()))
+                .count();
         List<QuestionResponse> added = questionBankService.findByIds(req.questionBankIds()).stream()
                 .map(bank -> templateService.addQuestion(
                         templateId,
-                        null,   // sectionId — 사용자가 나중에 이동 가능
+                        req.sectionId(),
                         bank.getLabel(),
                         null,
                         startOrder + req.questionBankIds().indexOf(bank.getId()),
@@ -276,13 +286,14 @@ public class TemplateController {
     }
 
     // --- Records ---
-    public record ImportFromBankRequest(List<Long> questionBankIds) {}
+    public record ImportFromBankRequest(List<Long> questionBankIds, Long sectionId) {}
     public record NewVersionRequest(Long copyFromTemplateId) {}
     public record NicknameRequest(String nickname) {}
     public record UpdateHeaderConfigRequest(String headerConfig) {}
     public record CreateTemplateRequest(@NotNull Long studyId, @NotBlank String reportType, Long copyFromTemplateId) {}
     public record CrossStudyTemplateResponse(Long id, String studyTitle, String projectCd, int versionNo, int questionCount) {}
-    public record SectionRequest(@NotBlank String sectionTitle, int orderIndex) {}
+    /** 제목이 빈 섹션 = 제목 줄 없이 질문만 나오는 묶음 (에디터의 "No section") */
+    public record SectionRequest(@NotNull String sectionTitle, int orderIndex) {}
 
     /**
      * 입력칸 하나. id를 넣어 보내면 기존 입력칸 수정, 빼면 신규 추가.
@@ -372,7 +383,7 @@ public class TemplateController {
                     .filter(q -> q.getSection() != null)
                     .collect(Collectors.groupingBy(q -> q.getSection().getId()));
 
-            // questions without a section (sectionId null) — put them in a virtual section at the end
+            // 섹션 없는 질문 — 에디터와 같이 맨 앞 (예전 데이터. 지금은 제목 없는 섹션으로 둠)
             List<TemplateQuestion> unsectioned = questions.stream()
                     .filter(q -> q.getSection() == null).toList();
 
@@ -386,9 +397,8 @@ public class TemplateController {
                                     .map(toResponse).toList()))
                     .collect(Collectors.toList());
 
-            // Append unsectioned questions as a synthetic section (id=null)
             if (!unsectioned.isEmpty()) {
-                sectionList.add(new SectionWithQuestions(null, null, -1,
+                sectionList.add(0, new SectionWithQuestions(null, null, -1,
                         unsectioned.stream().map(toResponse).toList()));
             }
 

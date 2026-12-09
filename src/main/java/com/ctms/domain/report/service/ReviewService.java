@@ -288,6 +288,14 @@ public class ReviewService {
               table.grid { margin: 6px 0 0; width: 100%; }
               table.grid th, table.grid td { font-size: 10.5px; padding: 3px 5px; text-align: center; }
               table.grid td.long { text-align: left; }
+              /* 표만 있는 질문 — 제목 줄과 표를 한 덩어리로 */
+              .wide { margin: 0 0 12px; }
+              .wide-title { margin: 0; padding: 4px 8px; background: #e8e8e8; border: 1px solid #ddd;
+                            border-bottom: none; font-weight: bold; }
+              .wide table.grid { margin: 0; }
+              .wide .narr-label { margin: 6px 0 2px; }
+              .wide-empty { margin: 0; padding: 4px 8px; border: 1px solid #ddd; }
+              .wide .qnote { margin-top: 4px; }
               ul { margin: 0 0 6px; padding-left: 18px; }
               li { margin: 1px 0; }
             </style>
@@ -611,7 +619,11 @@ public class ReviewService {
                         LinkedHashMap::new, Collectors.toList()));
 
         Numbering numbering = numbering(report);
+        // 레이아웃은 답이 아니라 템플릿의 입력칸으로 정함 — 비워 둔 칸 때문에 모양이 바뀌지 않도록
+        Map<Long, List<TemplateQuestionField>> definedFields = templateService.getFieldsByQuestions(
+                byQuestion.values().stream().map(r -> r.get(0).field().getQuestion()).toList());
         Long currentSectionId = null;
+        boolean started = false;
         boolean tableOpen = false;
 
         for (var entry : byQuestion.entrySet()) {
@@ -620,16 +632,29 @@ public class ReviewService {
             var section = question.getSection();
             Long sectionId = section != null ? section.getId() : null;
 
-            if (!tableOpen || !Objects.equals(sectionId, currentSectionId)) {
+            if (!started || !Objects.equals(sectionId, currentSectionId)) {
                 if (tableOpen) b.append("</table>");
+                tableOpen = false;
                 if (section != null && section.getSectionTitle() != null && !section.getSectionTitle().isBlank()) {
                     String secNo = numbering.sections().get(sectionId);
                     b.append("<h3>").append(secNo != null ? secNo + ". " : "")
                      .append(esc(section.getSectionTitle())).append("</h3>");
                 }
+                currentSectionId = sectionId;
+                started = true;
+            }
+
+            // 표만 있는 질문은 Response 칸이 늘 비므로 3열 표 밖에 전체 폭으로
+            if (isTableOnly(definedFields.get(question.getId()))) {
+                if (tableOpen) b.append("</table>");
+                tableOpen = false;
+                appendWideTable(b, question, rows, numbering.questions().get(question.getId()), preview);
+                continue;
+            }
+
+            if (!tableOpen) {
                 b.append("<table><tr><th class=\"no\">No</th><th>Question</th>")
                  .append("<th class=\"resp\">Response</th></tr>");
-                currentSectionId = sectionId;
                 tableOpen = true;
             }
 
@@ -682,6 +707,36 @@ public class ReviewService {
         if (tableOpen) b.append("</table>");
     }
 
+    /** 입력칸이 모두 TABLE 인 질문 */
+    private static boolean isTableOnly(List<TemplateQuestionField> fields) {
+        return fields != null && !fields.isEmpty()
+                && fields.stream().allMatch(f -> f.getAnswerType() == AnswerType.TABLE);
+    }
+
+    /** 표만 있는 질문 — 질문이 제목 줄, 그 아래 표, 안내문(범례)은 표 밑에 */
+    private void appendWideTable(StringBuilder b, TemplateQuestion question, List<Cell> rows,
+                                 String no, boolean preview) {
+        b.append("<div class=\"wide\"><p class=\"wide-title\">")
+         .append(no == null ? "" : no.contains(".") ? no + " " : no + ". ")
+         .append(esc(question.getLabel())).append("</p>");
+        boolean any = false;
+        for (var a : rows) {
+            var field = a.field();
+            if (!preview && isBlankNarrative(field, a.value())) continue;
+            // 표가 여럿일 때만 라벨로 구분
+            if (rows.size() > 1 && field.getFieldLabel() != null && !field.getFieldLabel().isBlank()) {
+                b.append("<p class=\"narr-label\">").append(esc(field.getFieldLabel())).append("</p>");
+            }
+            b.append(preview ? previewValue(field) : displayValue(field, a.value()));
+            any = true;
+        }
+        if (!any) b.append("<p class=\"wide-empty empty\">—</p>");
+        if (question.getNote() != null && !question.getNote().isBlank()) {
+            b.append("<p class=\"qnote\">").append(esc(question.getNote())).append("</p>");
+        }
+        b.append("</div>");
+    }
+
     /** 질문 입력칸과 그 값 — 미리보기는 값 없이 템플릿 입력칸만 */
     private record Cell(TemplateQuestionField field, String value) {}
 
@@ -691,7 +746,7 @@ public class ReviewService {
         templateService.getSections(template.getId()).forEach(s -> sectionOrder.put(s.getId(), s.getOrderIndex()));
         List<TemplateQuestion> questions = new ArrayList<>(templateService.getQuestions(template.getId()));
         questions.sort(Comparator
-                .comparingInt((TemplateQuestion q) -> q.getSection() == null ? 9999
+                .comparingInt((TemplateQuestion q) -> q.getSection() == null ? -1
                         : sectionOrder.getOrDefault(q.getSection().getId(), 9999))
                 .thenComparingLong(q -> q.getSection() == null ? 0L : q.getSection().getId())
                 .thenComparingInt(TemplateQuestion::getOrderIndex));
@@ -720,11 +775,13 @@ public class ReviewService {
         };
     }
 
-    /** 섹션 id → "1", 질문 id → "1.1". 섹션 밖 질문은 "1", "2" … */
+    /** 섹션 id → "2", 질문 id → "2.1" 또는 섹션 밖 질문이면 "1" */
     private record Numbering(Map<Long, String> sections, Map<Long, String> questions) {}
 
     /**
-     * 작성 화면과 같은 번호 — 섹션은 템플릿 순서대로 1, 2 …, 질문은 섹션 안에서 1.1, 1.2 ….
+     * 작성 화면·에디터와 같은 번호 (lib/numbering.ts 와 같은 규칙).
+     * 섹션 밖 질문(제목 없는 섹션, 예전의 섹션 없는 질문) 하나가 섹션 하나와 같은 단계라 번호를 이어 받음 —
+     * 예) 1 질문, 2. 섹션(2.1, 2.2), 3 질문, 4. 섹션(4.1).
      * 답한 질문만 싣지만 번호는 템플릿 기준이라 비워 둔 질문이 있어도 화면과 어긋나지 않음
      */
     private Numbering numbering(Report report) {
@@ -735,20 +792,20 @@ public class ReviewService {
 
         List<TemplateSection> sectionList = templateService.getSections(template.getId());
         List<TemplateQuestion> questionList = templateService.getQuestions(template.getId());
-        for (int i = 0; i < sectionList.size(); i++) {
-            Long sectionId = sectionList.get(i).getId();
-            String secNo = String.valueOf(i + 1);
-            sections.put(sectionId, secNo);
+        int top = 0;
+        // 섹션 없는 질문(예전 데이터)은 맨 앞
+        for (TemplateQuestion q : questionList) {
+            if (q.getSection() == null) questions.put(q.getId(), String.valueOf(++top));
+        }
+        for (TemplateSection s : sectionList) {
+            boolean untitled = s.getSectionTitle() == null || s.getSectionTitle().isBlank();
+            String secNo = untitled ? null : String.valueOf(++top);
+            if (secNo != null) sections.put(s.getId(), secNo);
             int j = 1;
             for (TemplateQuestion q : questionList) {
-                if (q.getSection() != null && sectionId.equals(q.getSection().getId())) {
-                    questions.put(q.getId(), secNo + "." + j++);
-                }
+                if (q.getSection() == null || !s.getId().equals(q.getSection().getId())) continue;
+                questions.put(q.getId(), untitled ? String.valueOf(++top) : secNo + "." + j++);
             }
-        }
-        int j = 1;
-        for (TemplateQuestion q : questionList) {
-            if (q.getSection() == null) questions.put(q.getId(), String.valueOf(j++));
         }
         return new Numbering(sections, questions);
     }

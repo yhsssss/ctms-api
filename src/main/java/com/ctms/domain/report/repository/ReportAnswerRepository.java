@@ -31,7 +31,7 @@ public interface ReportAnswerRepository extends JpaRepository<ReportAnswer, Long
            JOIN FETCH f.question q
            LEFT JOIN FETCH q.section s
            WHERE a.report.id = :reportId
-           ORDER BY COALESCE(s.orderIndex, 9999), s.id, q.orderIndex, f.orderIndex
+           ORDER BY COALESCE(s.orderIndex, -1), s.id, q.orderIndex, f.orderIndex
            """)
     List<ReportAnswer> findByReportIdWithSection(@Param("reportId") Long reportId);
 
