@@ -300,8 +300,13 @@ public class TemplateService {
         return section;
     }
 
+    /** 남은 질문이 있으면 막음. 지운 질문(소프트 삭제)은 섹션 연결만 끊고 섹션을 지움 */
     @Transactional
     public void deleteSection(Long sectionId) {
+        if (questionRepository.existsBySectionIdAndIsDeletedFalse(sectionId)) {
+            throw new BusinessException(ErrorCode.SECTION_NOT_EMPTY);
+        }
+        questionRepository.detachDeletedFromSection(sectionId);
         sectionRepository.deleteById(sectionId);
     }
 

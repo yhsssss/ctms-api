@@ -66,6 +66,7 @@ public enum ErrorCode {
     TEMPLATE_LOCKED(HttpStatus.CONFLICT, "This version is already used by reports and can no longer be edited. Create a new version to make changes."),
     TEMPLATE_NOT_STUDY_MEMBER(HttpStatus.FORBIDDEN, "Only members of this study can edit its templates"),
     SECTION_NOT_FOUND(HttpStatus.NOT_FOUND, "Section not found"),
+    SECTION_NOT_EMPTY(HttpStatus.CONFLICT, "This section still has questions. Delete or move them first."),
     QUESTION_NOT_FOUND(HttpStatus.NOT_FOUND, "Question not found"),
     QUESTION_FIELD_NOT_FOUND(HttpStatus.NOT_FOUND, "Question input field not found"),
     ANSWER_TYPE_INVALID(HttpStatus.BAD_REQUEST, "Answer type must be one of TEXT, TEXTAREA, SINGLE_SELECT, MULTI_SELECT, DATE, NUMBER"),
