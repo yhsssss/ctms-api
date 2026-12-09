@@ -3,6 +3,7 @@ package com.ctms.domain.template.controller;
 import com.ctms.common.ApiResponse;
 import com.ctms.domain.questionbank.entity.QuestionBankField;
 import com.ctms.domain.questionbank.service.QuestionBankService;
+import com.ctms.domain.report.service.ReviewService;
 import com.ctms.domain.template.entity.*;
 import com.ctms.domain.template.service.TemplateService;
 import com.ctms.infrastructure.security.UserPrincipal;
@@ -11,6 +12,9 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -29,6 +33,7 @@ public class TemplateController {
 
     private final TemplateService templateService;
     private final QuestionBankService questionBankService;
+    private final ReviewService reviewService;
 
     private TemplateResponse toResponse(ReportTemplate t) {
         return TemplateResponse.from(t, templateService.projectCd(t.getStudy().getId()),
@@ -156,6 +161,16 @@ public class TemplateController {
             @AuthenticationPrincipal UserPrincipal principal) {
         templateService.requireEditable(templateId, principal);
         return ApiResponse.ok(toResponse(templateService.updateHeaderConfig(templateId, req.headerConfig())));
+    }
+
+    /** 빈 리포트로 그린 PDF — 템플릿이 문서에서 어떻게 보일지 확인용 */
+    @GetMapping("/{templateId}/pdf-preview")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PM', 'CRA')")
+    public ResponseEntity<byte[]> previewPdf(@PathVariable Long templateId) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"template-" + templateId + "-preview.pdf\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(reviewService.generateTemplatePreviewPdf(templateId));
     }
 
     @GetMapping("/{templateId}/sections")

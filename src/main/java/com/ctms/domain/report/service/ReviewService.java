@@ -37,11 +37,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -72,9 +75,9 @@ public class ReviewService {
     private final ReportService reportService;
     private final TemplateService templateService;
 
-    /** 문서 표기 — API 는 ISO 지만 사람이 읽는 문서는 MM/DD/YYYY */
-    private static final DateTimeFormatter US_DATE = DateTimeFormatter.ofPattern("MM/dd/yyyy");
-    private static final DateTimeFormatter APPROVED_AT = DateTimeFormatter.ofPattern("MM/dd/yyyy HH:mm");
+    /** 문서 표기 — 14 DEC 2026 (월은 대문자) */
+    private static final DateTimeFormatter DOC_DATE = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH);
+    private static final DateTimeFormatter APPROVED_AT = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm", Locale.ENGLISH);
 
     // ── 리뷰 흐름: CRA → PM/PA(담당 1명) → PD(스터디당 1명) → 승인 ─────────────────────────────
     // 버튼 노출 규칙은 ReportService.permissionsFor 가 같은 판단을 함 — 한쪽을 바꾸면 같이 바꿀 것
@@ -209,6 +212,21 @@ public class ReviewService {
         return render(report);
     }
 
+    /** 템플릿 미리보기 — 저장하지 않은 빈 리포트로 실제와 같은 양식을 그림 */
+    @Transactional(readOnly = true)
+    public byte[] generateTemplatePreviewPdf(Long templateId) {
+        ReportTemplate template = templateService.getTemplateById(templateId);
+        Report blank = Report.builder()
+                .study(template.getStudy()).template(template).reportType(template.getReportType())
+                .build();
+        return render(blank);
+    }
+
+    /** id 없는 리포트 = 템플릿 미리보기. 답 대신 빈 입력칸을 그림 */
+    private static boolean isTemplatePreview(Report report) {
+        return report.getId() == null;
+    }
+
     private byte[] render(Report report) {
         // 서명은 내려받는 사람이 아니라 실제 작성자(CRA)와 승인자(PD)의 것이어야 함
         String html = buildReportHtml(report, report.getCra(), report.getApprovedBy());
@@ -278,7 +296,9 @@ public class ReviewService {
             """);
 
         // 승인 전 문서임을 페이지마다 알림. position:fixed 는 인쇄 시 매 페이지에 반복됨
-        if (report.getStatus() != ReportStatus.APPROVED) {
+        if (isTemplatePreview(report)) {
+            b.append("<div class=\"watermark\">TEMPLATE<br/><span>PREVIEW</span></div>");
+        } else if (report.getStatus() != ReportStatus.APPROVED) {
             b.append("<div class=\"watermark\">NOT APPROVED<br/><span>")
              .append(esc(report.getStatus().name().replace('_', ' ')))
              .append("</span></div>");
@@ -297,13 +317,13 @@ public class ReviewService {
         section(b, "Study Information", studyRows);
 
         // ── Investigator Information — IPMV 는 사이트가 아니라 약국 방문이라 싣지 않음 (장소는 Trip Information)
-        if (site != null) {
+        if (site != null || (isTemplatePreview(report) && !ReportService.isIpmv(report))) {
             StringBuilder siteRows = new StringBuilder();
-            var studySite = reportService.findStudySite(report);
+            var studySite = site != null ? reportService.findStudySite(report) : Optional.<StudySite>empty();
             row(siteRows, cfg, "siteInfo", "piName", "PI Name", studySite.map(StudySite::getPiName).orElse(null));
-            row(siteRows, cfg, "siteInfo", "siteName", "Site Name", site.getSiteName());
+            row(siteRows, cfg, "siteInfo", "siteName", "Site Name", site != null ? site.getSiteName() : null);
             row(siteRows, cfg, "siteInfo", "siteNo", "Site No.", studySite.map(StudySite::getSiteNo).orElse(null));
-            row(siteRows, cfg, "siteInfo", "siteAddress", "Site Address", site.getSiteAddress());
+            row(siteRows, cfg, "siteInfo", "siteAddress", "Site Address", site != null ? site.getSiteAddress() : null);
             section(b, "Investigator Information", siteRows);
         }
 
@@ -335,7 +355,8 @@ public class ReviewService {
         // ── 질문과 답변
         appendAnswers(b, report);
         appendAdditionalComments(b, report);
-        appendActionItems(b, report.getId());
+        if (isTemplatePreview(report)) appendBlankActionItems(b);
+        else appendActionItems(b, report.getId());
 
         // ── 서명 — 작성한 CRA 와 최종 승인한 PD. 승인 전(미리보기)이면 승인 칸은 비워 둠
         if (ReportService.isIpmv(report)) {
@@ -415,14 +436,14 @@ public class ReviewService {
                   <td style="border:none; text-align:center; vertical-align:middle;
                              font-size:22px; font-weight:bold; letter-spacing:0.2px;
                              white-space:nowrap;">%s</td>
-                  <td style="border:none; width:22%%; text-align:right; vertical-align:middle;">Visit Date: %s</td>
+                  <td style="border:none; width:22%%; text-align:right; vertical-align:middle; white-space:nowrap;">Visit Date: %s</td>
                 </tr>
               </table>
             </div>
             """.formatted(
                 logo.isEmpty() ? "" : "<img src=\"" + logo + "\" style=\"height:28px;\" />",
                 esc(documentTitle(report.getReportType())),
-                esc(orNa(usDate(report.getVisitDate()))));
+                esc(orNa(docDate(report.getVisitDate()))));
     }
 
     /** 문서 좌측 하단의 템플릿 이름 — 어느 템플릿 버전으로 쓴 보고서인지 종이에서 확인할 수 있어야 함 */
@@ -541,6 +562,7 @@ public class ReviewService {
      * On-site 방문에 원격으로 들어온 사람은 직함 뒤에 "(Remote)". 방문 전체가 Remote 면 모두 원격이라 붙이지 않음
      */
     private String attendeesHtml(Report report) {
+        if (isTemplatePreview(report)) return "N/A";
         var attendees = attendeeRepository.findByReportId(report.getId());
         if (attendees.isEmpty()) return "N/A";
         boolean markRemote = report.getVisitType() != VisitType.REMOTE;
@@ -575,14 +597,17 @@ public class ReviewService {
      * 열을 늘리는 대신 긴 서술(TEXTAREA)은 질문 아래에 깔고 나머지는 Response 칸에 쌓음.
      */
     private void appendAnswers(StringBuilder b, Report report) {
-        var answers = answerRepository.findByReportIdWithSection(report.getId());
+        boolean preview = isTemplatePreview(report);
+        List<Cell> answers = preview ? templateCells(report.getTemplate())
+                : answerRepository.findByReportIdWithSection(report.getId()).stream()
+                        .map(a -> new Cell(a.getField(), a.getValue())).toList();
         if (answers.isEmpty()) return;
 
         b.append("<h2>Items Reviewed and Discussed</h2>");
 
         // 질문 단위로 묶음 — 한 질문이 한 행
-        Map<Long, List<ReportAnswer>> byQuestion = answers.stream()
-                .collect(Collectors.groupingBy(a -> a.getField().getQuestion().getId(),
+        Map<Long, List<Cell>> byQuestion = answers.stream()
+                .collect(Collectors.groupingBy(a -> a.field().getQuestion().getId(),
                         LinkedHashMap::new, Collectors.toList()));
 
         Numbering numbering = numbering(report);
@@ -591,7 +616,7 @@ public class ReviewService {
 
         for (var entry : byQuestion.entrySet()) {
             var rows = entry.getValue();
-            var question = rows.get(0).getField().getQuestion();
+            var question = rows.get(0).field().getQuestion();
             var section = question.getSection();
             Long sectionId = section != null ? section.getId() : null;
 
@@ -612,13 +637,14 @@ public class ReviewService {
             StringBuilder response = new StringBuilder();
             // 라벨은 Response 칸에 값이 둘 이상일 때만 의미가 있음 (서술 칸은 제외)
             long valueFieldCount = rows.stream()
-                    .filter(a -> !isFullWidth(a.getField().getAnswerType()))
+                    .filter(a -> !isFullWidth(a.field().getAnswerType()))
                     .count();
             for (var a : rows) {
-                var field = a.getField();
+                var field = a.field();
+                String shown = preview ? previewValue(field) : displayValue(field, a.value());
                 if (isFullWidth(field.getAnswerType())) {
-                    // 비어 있으면 라벨('Comment' 등)까지 통째로 뺌
-                    if (isBlankNarrative(field, a.getValue())) continue;
+                    // 비어 있으면 라벨('Comment' 등)까지 통째로 뺌. 미리보기는 빈칸도 보여 줌
+                    if (!preview && isBlankNarrative(field, a.value())) continue;
                     // 긴 서술은 질문 아래에. 입력칸이 여럿이면 라벨을 앞에 붙임
                     if (field.getFieldLabel() != null && !field.getFieldLabel().isBlank()) {
                         narrative.append("<p class=\"narr-label\">")
@@ -626,18 +652,18 @@ public class ReviewService {
                     }
                     // <p> 안에는 표를 넣을 수 없어 표는 그대로 붙임
                     if (field.getAnswerType() == AnswerType.TABLE) {
-                        narrative.append(displayValue(field, a.getValue()));
+                        narrative.append(shown);
                     } else {
                         // 서식 있는 답변은 문단·목록을 담으므로 <p> 가 아니라 <div>
-                        narrative.append(RichText.isRich(a.getValue()) ? "<div class=\"narr rich\">" : "<div class=\"narr\">")
-                                 .append(displayValue(field, a.getValue())).append("</div>");
+                        narrative.append(RichText.isRich(a.value()) ? "<div class=\"narr rich\">" : "<div class=\"narr\">")
+                                 .append(shown).append("</div>");
                     }
                 } else {
                     boolean labelled = valueFieldCount > 1
                             && field.getFieldLabel() != null && !field.getFieldLabel().isBlank();
                     response.append("<div>")
                             .append(labelled ? esc(field.getFieldLabel()) + ": " : "")
-                            .append(displayValue(field, a.getValue()))
+                            .append(shown)
                             .append("</div>");
                 }
             }
@@ -654,6 +680,44 @@ public class ReviewService {
              .append("</td></tr>");
         }
         if (tableOpen) b.append("</table>");
+    }
+
+    /** 질문 입력칸과 그 값 — 미리보기는 값 없이 템플릿 입력칸만 */
+    private record Cell(TemplateQuestionField field, String value) {}
+
+    /** 템플릿의 모든 입력칸 — 답변 조회(findByReportIdWithSection)와 같은 순서 */
+    private List<Cell> templateCells(ReportTemplate template) {
+        Map<Long, Integer> sectionOrder = new HashMap<>();
+        templateService.getSections(template.getId()).forEach(s -> sectionOrder.put(s.getId(), s.getOrderIndex()));
+        List<TemplateQuestion> questions = new ArrayList<>(templateService.getQuestions(template.getId()));
+        questions.sort(Comparator
+                .comparingInt((TemplateQuestion q) -> q.getSection() == null ? 9999
+                        : sectionOrder.getOrDefault(q.getSection().getId(), 9999))
+                .thenComparingLong(q -> q.getSection() == null ? 0L : q.getSection().getId())
+                .thenComparingInt(TemplateQuestion::getOrderIndex));
+        Map<Long, List<TemplateQuestionField>> fields = templateService.getFieldsByQuestions(questions);
+        List<Cell> cells = new ArrayList<>();
+        for (TemplateQuestion q : questions) {
+            fields.getOrDefault(q.getId(), List.of()).forEach(f -> cells.add(new Cell(f, null)));
+        }
+        return cells;
+    }
+
+    /** 미리보기 빈칸 — 선택형은 선택지, 표는 머리줄과 빈 행 */
+    private String previewValue(TemplateQuestionField field) {
+        String empty = "<span class=\"empty\">—</span>";
+        return switch (field.getAnswerType()) {
+            case TABLE -> {
+                StringBuilder t = new StringBuilder("<table class=\"grid\"><tr>");
+                field.columns().forEach(c -> t.append("<th>").append(esc(c.label())).append("</th>"));
+                t.append("</tr>");
+                String blankRow = "<tr>" + "<td>&nbsp;</td>".repeat(field.columns().size()) + "</tr>";
+                yield t.append(blankRow.repeat(3)).append("</table>").toString();
+            }
+            case SINGLE_SELECT, MULTI_SELECT -> field.getResponse() == null || field.getResponse().isBlank() ? empty
+                    : "<span class=\"empty\">" + esc(String.join(" / ", field.getResponse().split(","))) + "</span>";
+            default -> empty;
+        };
     }
 
     /** 섹션 id → "1", 질문 id → "1.1". 섹션 밖 질문은 "1", "2" … */
@@ -692,6 +756,10 @@ public class ReviewService {
     /** 보고서 말미의 자유 코멘트. 조치 항목과 마찬가지로 비어 있으면 섹션 자체를 싣지 않음 */
     private void appendAdditionalComments(StringBuilder b, Report report) {
         String comments = report.getAdditionalComments();
+        if (isTemplatePreview(report)) {
+            b.append("<h2>Additional Comments</h2><table><tr><td><span class=\"empty\">—</span></td></tr></table>");
+            return;
+        }
         if (comments == null || comments.isBlank()) return;
         b.append("<h2>Additional Comments</h2><table><tr><td class=\"rich\">")
          .append(RichText.toHtml(comments))
@@ -712,8 +780,8 @@ public class ReviewService {
             String status = ReportActionItem.displayStatus(i.getStatus(),
                     i.getSourceItem() != null ? firstReportIds.get(i.getSourceItem().getId()) : null, reportId);
             String resolved = i.getResolvedDate() != null
-                    ? status + " (" + usDate(i.getResolvedDate()) + ")" : status;
-            b.append("<tr><td>").append(esc(orNa(usDate(i.getIdentifiedDate()))))
+                    ? status + " (" + docDate(i.getResolvedDate()) + ")" : status;
+            b.append("<tr><td>").append(esc(orNa(docDate(i.getIdentifiedDate()))))
              .append("</td><td>").append(esc(orNa(i.getDescription())))
              .append("</td><td>").append(esc(orNa(i.getInterimDescription())))
              .append("</td><td>").append(esc(orNa(i.getAssignedTo())))
@@ -722,7 +790,14 @@ public class ReviewService {
         b.append("</table>");
     }
 
-    /** 저장값을 사람이 읽는 형태로. MULTI_SELECT 는 JSON 배열, DATE 는 ISO 로 저장됨 */
+    /** 템플릿 미리보기 — 머리줄과 빈 행 하나 */
+    private void appendBlankActionItems(StringBuilder b) {
+        b.append("<h2>Action Items</h2><table>")
+         .append("<tr><th>Identified Date</th><th>Description</th><th>Interim/Final Description</th>")
+         .append("<th>Assigned to</th><th>Status and Resolved Date</th></tr>")
+         .append("<tr>").append("<td>&nbsp;</td>".repeat(5)).append("</tr></table>");
+    }
+
     /** 긴 서술과 표는 Response 칸에 넣지 않고 질문 아래에 전체 폭으로 깖 */
     private static boolean isFullWidth(AnswerType type) {
         return type == AnswerType.TEXTAREA || type == AnswerType.TABLE;
@@ -768,7 +843,7 @@ public class ReviewService {
             }
         }
         if (field.getAnswerType() == AnswerType.DATE) {
-            return esc(usDate(LocalDate.parse(raw)));
+            return esc(docDate(LocalDate.parse(raw)));
         }
         if (field.getAnswerType() == AnswerType.TEXTAREA) {
             return RichText.toHtml(raw);
@@ -778,12 +853,12 @@ public class ReviewService {
 
     /** 승인 시각. ISO 타임스탬프를 그대로 노출하지 않음 */
     private static String formatApprovedAt(java.time.LocalDateTime at) {
-        return at != null ? at.format(APPROVED_AT) : "N/A";
+        return at != null ? at.format(APPROVED_AT).toUpperCase(Locale.ENGLISH) : "N/A";
     }
 
-    /** MM/DD/YYYY 표기 */
-    private static String usDate(LocalDate date) {
-        return date != null ? date.format(US_DATE) : null;
+    /** 14 DEC 2026 */
+    private static String docDate(LocalDate date) {
+        return date != null ? date.format(DOC_DATE).toUpperCase(Locale.ENGLISH) : null;
     }
 
     /** 사용자 입력이 그대로 들어가므로 이스케이프 필수 */
@@ -798,9 +873,9 @@ public class ReviewService {
         if (report.getVisitDate() == null) return "";
         // 종료일이 없거나 시작일과 같으면 하루짜리 방문
         if (report.getVisitEndDate() == null || report.getVisitEndDate().equals(report.getVisitDate())) {
-            return usDate(report.getVisitDate());
+            return docDate(report.getVisitDate());
         }
-        return usDate(report.getVisitDate()) + " ~ " + usDate(report.getVisitEndDate());
+        return docDate(report.getVisitDate()) + " ~ " + docDate(report.getVisitEndDate());
     }
 
 }
