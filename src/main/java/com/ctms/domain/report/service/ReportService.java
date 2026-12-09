@@ -19,9 +19,11 @@ import com.ctms.domain.study.repository.StudyMemberRepository;
 import com.ctms.domain.study.repository.StudySiteRepository;
 import com.ctms.domain.template.entity.ReportTemplate;
 import com.ctms.domain.template.entity.TableColumn;
+import com.ctms.domain.template.entity.TemplateQuestion;
 import com.ctms.domain.template.entity.TemplateQuestionField;
 import com.ctms.domain.template.repository.ReportTemplateRepository;
 import com.ctms.domain.template.repository.TemplateQuestionFieldRepository;
+import com.ctms.domain.template.repository.TemplateQuestionRepository;
 import com.ctms.domain.user.entity.Role;
 import com.ctms.domain.user.entity.User;
 import com.ctms.domain.user.repository.UserRepository;
@@ -74,6 +76,7 @@ public class ReportService {
     private final SiteRepository siteRepository;
     private final UserRepository userRepository;
     private final TemplateQuestionFieldRepository fieldRepository;
+    private final TemplateQuestionRepository questionRepository;
     private final ReportTemplateRepository templateRepository;
     private final StorageService storageService;
     private final ObjectMapper objectMapper;
@@ -340,6 +343,7 @@ public class ReportService {
                     m.put("assignedTo", i.getAssignedTo());
                     m.put("status", i.getStatus());
                     m.put("resolvedDate", asText(i.getResolvedDate()));
+                    m.put("questionId", i.getQuestion() != null ? String.valueOf(i.getQuestion().getId()) : null);
                     return m;
                 })
                 .toList();
@@ -821,7 +825,7 @@ public class ReportService {
                     : createTrackerItem(report, i, actorId);
             ReportActionItem saved = actionItemRepository.save(ReportActionItem.of(report, i.identifiedDate(),
                     i.description(), i.interimDescription(), i.assignedTo(), i.status(), i.resolvedDate(),
-                    order++, source));
+                    order++, source, linkedQuestion(report, i.questionId())));
             if (i.sourceItemId() != null && !sameContent(before.get(source.getId()), saved)) {
                 source.update(saved.getIdentifiedDate(), saved.getDescription(), saved.getInterimDescription(),
                         saved.getAssignedTo(), saved.getStatus(), saved.getResolvedDate());
@@ -840,6 +844,17 @@ public class ReportService {
         return source;
     }
 
+    /** 항목을 만든 질문 — 이 리포트 템플릿의 질문이어야 함 */
+    private TemplateQuestion linkedQuestion(Report report, Long questionId) {
+        if (questionId == null) return null;
+        TemplateQuestion q = questionRepository.findById(questionId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
+        if (!q.getTemplate().getId().equals(report.getTemplate().getId())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        return q;
+    }
+
     /** 지난 저장본과 같은 내용인지 — 없으면(방금 불러온 항목) 다른 것으로 봄 */
     private static boolean sameContent(ReportActionItem prev, ReportActionItem now) {
         return prev != null
@@ -852,10 +867,10 @@ public class ReportService {
     }
 
     public record AttendeeInput(String organization, String name, String title, boolean remote) {}
-    /** sourceItemId 가 있으면 트래커에서 가져온 사본, 없으면 리포트에서 새로 적은 것 */
+    /** sourceItemId 가 있으면 트래커에서 가져온 사본, 없으면 리포트에서 새로 적은 것. questionId 는 질문에서 체크해 만든 항목 */
     public record ActionItemInput(Long sourceItemId, LocalDate identifiedDate, String description,
                                   String interimDescription, String assignedTo,
-                                  String status, LocalDate resolvedDate) {}
+                                  String status, LocalDate resolvedDate, Long questionId) {}
 
     /** 리포트에서 새로 적은 조치 항목을 사이트 트래커에도 남김 */
     private SiteActionItem createTrackerItem(Report report, ActionItemInput i, Long actorId) {

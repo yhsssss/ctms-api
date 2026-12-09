@@ -108,7 +108,8 @@ public class ReportController {
                 req.actionItems() != null ? req.actionItems().stream()
                         .map(i -> new ReportService.ActionItemInput(i.sourceItemId(),
                                 i.identifiedDate(), i.description(),
-                                i.interimDescription(), i.assignedTo(), i.status(), i.resolvedDate()))
+                                i.interimDescription(), i.assignedTo(), i.status(), i.resolvedDate(),
+                                i.questionId()))
                         .toList() : List.of(),
                 req.changeReason(), req.editVersion(), principal.getId());
         return ApiResponse.ok(ReportResponse.from(report));
@@ -289,10 +290,10 @@ public class ReportController {
         public record AnswerInput(Long fieldId, String value) {}
         /** remote 를 빼고 보내면 false — On-site 방문에 원격으로 들어온 사람만 true */
         public record AttendeeInput(String organization, String name, String title, boolean remote) {}
-        /** 트래커에서 가져온 사본이면 sourceItemId 를 그대로 돌려보내야 중복 등록이 안 됨 */
+        /** 트래커에서 가져온 사본이면 sourceItemId 를 그대로 돌려보내야 중복 등록이 안 됨. questionId 는 질문에서 체크해 만든 항목 */
         public record ActionItemInput(Long sourceItemId, LocalDate identifiedDate, String description,
                                       String interimDescription, String assignedTo,
-                                      String status, LocalDate resolvedDate) {}
+                                      String status, LocalDate resolvedDate, Long questionId) {}
     }
 
     /** payload는 제출 시점의 헤더/답변/참석자를 담은 JSON 문자열 그대로 내려준다 */
@@ -375,7 +376,7 @@ public class ReportController {
          */
         public record ActionItemDto(Long sourceItemId, String identifiedDate, String description,
                                     String interimDescription, String assignedTo,
-                                    String status, String resolvedDate, Long firstReportId) {}
+                                    String status, String resolvedDate, Long firstReportId, Long questionId) {}
 
         static ReportDetailResponse from(Report r, String piName, String siteNo, List<ReportAnswer> answers,
                                          List<ReportAttendee> attendees,
@@ -426,7 +427,8 @@ public class ReportController {
                             i.getDescription(), i.getInterimDescription(), i.getAssignedTo(),
                             i.getStatus(),
                             i.getResolvedDate() != null ? i.getResolvedDate().toString() : null,
-                            i.getSourceItem() != null ? firstReportIds.get(i.getSourceItem().getId()) : null))
+                            i.getSourceItem() != null ? firstReportIds.get(i.getSourceItem().getId()) : null,
+                            i.getQuestion() != null ? i.getQuestion().getId() : null))
                             .toList(),
                     reviewAccess,
                     r.getReviewer() != null ? r.getReviewer().getId() : null, reviewerName,

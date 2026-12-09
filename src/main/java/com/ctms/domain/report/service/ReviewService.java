@@ -278,6 +278,8 @@ public class ReviewService {
               .resp { width: 18%; }
               .qtext { margin: 0; }
               .qnote { margin: 4px 0 0; font-size: 10.5px; white-space: pre-line; }
+              .ai-link { margin-top: 4px; font-size: 10.5px; font-weight: bold; }
+              .ai-ref { margin-top: 2px; font-size: 9.5px; color: #666; }
               /* 서술형 답변 — 질문과는 위의 'Comment' 라벨로 구분. 색·기울임은 작성자가 고른 곳에만 */
               .narr { margin: 6px 0 0; }
               .narr-label { margin: 6px 0 0; font-size: 11px; color: #666; }
@@ -364,7 +366,7 @@ public class ReviewService {
         appendAnswers(b, report);
         appendAdditionalComments(b, report);
         if (isTemplatePreview(report)) appendBlankActionItems(b);
-        else appendActionItems(b, report.getId());
+        else appendActionItems(b, report);
 
         // ── 서명 — 작성한 CRA 와 최종 승인한 PD. 승인 전(미리보기)이면 승인 칸은 비워 둠
         if (ReportService.isIpmv(report)) {
@@ -622,6 +624,15 @@ public class ReviewService {
         // 레이아웃은 답이 아니라 템플릿의 입력칸으로 정함 — 비워 둔 칸 때문에 모양이 바뀌지 않도록
         Map<Long, List<TemplateQuestionField>> definedFields = templateService.getFieldsByQuestions(
                 byQuestion.values().stream().map(r -> r.get(0).field().getQuestion()).toList());
+        // 질문 id → 그 질문에서 체크해 만든 Action Item 번호 (Action Items 표의 # 과 같음)
+        Map<Long, List<Integer>> itemNos = new HashMap<>();
+        if (!preview) {
+            var items = actionItemRepository.findByReportIdOrderByOrderIndex(report.getId());
+            for (int n = 0; n < items.size(); n++) {
+                var q = items.get(n).getQuestion();
+                if (q != null) itemNos.computeIfAbsent(q.getId(), k -> new ArrayList<>()).add(n + 1);
+            }
+        }
         Long currentSectionId = null;
         boolean started = false;
         boolean tableOpen = false;
@@ -648,7 +659,8 @@ public class ReviewService {
             if (isTableOnly(definedFields.get(question.getId()))) {
                 if (tableOpen) b.append("</table>");
                 tableOpen = false;
-                appendWideTable(b, question, rows, numbering.questions().get(question.getId()), preview);
+                appendWideTable(b, question, rows, numbering.questions().get(question.getId()), preview,
+                        actionLink(itemNos.get(question.getId())));
                 continue;
             }
 
@@ -702,6 +714,7 @@ public class ReviewService {
              .append("</td>")
              .append("<td class=\"resp\">")
              .append(response.isEmpty() ? "<span class=\"empty\">—</span>" : response)
+             .append(actionLink(itemNos.get(question.getId())))
              .append("</td></tr>");
         }
         if (tableOpen) b.append("</table>");
@@ -715,7 +728,7 @@ public class ReviewService {
 
     /** 표만 있는 질문 — 질문이 제목 줄, 그 아래 표, 안내문(범례)은 표 밑에 */
     private void appendWideTable(StringBuilder b, TemplateQuestion question, List<Cell> rows,
-                                 String no, boolean preview) {
+                                 String no, boolean preview, String actionLink) {
         b.append("<div class=\"wide\"><p class=\"wide-title\">")
          .append(no == null ? "" : no.contains(".") ? no + " " : no + ". ")
          .append(esc(question.getLabel())).append("</p>");
@@ -734,7 +747,14 @@ public class ReviewService {
         if (question.getNote() != null && !question.getNote().isBlank()) {
             b.append("<p class=\"qnote\">").append(esc(question.getNote())).append("</p>");
         }
-        b.append("</div>");
+        b.append(actionLink).append("</div>");
+    }
+
+    /** 질문에서 체크한 Action Item 표시 — "☒ Action Item #1, #2". 없으면 빈 문자열 */
+    private static String actionLink(List<Integer> nos) {
+        if (nos == null || nos.isEmpty()) return "";
+        return "<div class=\"ai-link\">&#9746; Action Item "
+                + nos.stream().map(n -> "#" + n).collect(Collectors.joining(", ")) + "</div>";
     }
 
     /** 질문 입력칸과 그 값 — 미리보기는 값 없이 템플릿 입력칸만 */
@@ -824,13 +844,17 @@ public class ReviewService {
     }
 
     /** 조치 항목. 없으면 섹션 자체를 싣지 않음 */
-    private void appendActionItems(StringBuilder b, Long reportId) {
+    private void appendActionItems(StringBuilder b, Report report) {
+        Long reportId = report.getId();
         var items = actionItemRepository.findByReportIdOrderByOrderIndex(reportId);
         if (items.isEmpty()) return;
+        Map<Long, String> questionNos = items.stream().anyMatch(i -> i.getQuestion() != null)
+                ? numbering(report).questions() : Map.of();
 
         b.append("<h2>Action Items</h2><table>")
-         .append("<tr><th>Identified Date</th><th>Description</th><th>Interim/Final Description</th>")
+         .append("<tr><th class=\"no\">#</th><th>Identified Date</th><th>Description</th><th>Interim/Final Description</th>")
          .append("<th>Assigned to</th><th>Status and Resolved Date</th></tr>");
+        int no = 0;
         var firstReportIds = actionItemRepository.findFirstReportIds(items.stream()
                 .map(i -> i.getSourceItem() != null ? i.getSourceItem().getId() : null).toList());
         for (ReportActionItem i : items) {
@@ -838,8 +862,13 @@ public class ReviewService {
                     i.getSourceItem() != null ? firstReportIds.get(i.getSourceItem().getId()) : null, reportId);
             String resolved = i.getResolvedDate() != null
                     ? status + " (" + docDate(i.getResolvedDate()) + ")" : status;
-            b.append("<tr><td>").append(esc(orNa(docDate(i.getIdentifiedDate()))))
+            b.append("<tr><td class=\"no\">").append(++no).append("</td><td style=\"white-space:nowrap\">")
+             .append(esc(orNa(docDate(i.getIdentifiedDate()))))
              .append("</td><td>").append(esc(orNa(i.getDescription())))
+             // 질문에서 체크해 만든 항목이면 출처 질문 번호
+             .append(i.getQuestion() == null ? ""
+                     : "<div class=\"ai-ref\">Q " + esc(questionNos.getOrDefault(i.getQuestion().getId(), ""))
+                       + "</div>")
              .append("</td><td>").append(esc(orNa(i.getInterimDescription())))
              .append("</td><td>").append(esc(orNa(i.getAssignedTo())))
              .append("</td><td>").append(esc(resolved)).append("</td></tr>");
@@ -850,9 +879,9 @@ public class ReviewService {
     /** 템플릿 미리보기 — 머리줄과 빈 행 하나 */
     private void appendBlankActionItems(StringBuilder b) {
         b.append("<h2>Action Items</h2><table>")
-         .append("<tr><th>Identified Date</th><th>Description</th><th>Interim/Final Description</th>")
+         .append("<tr><th class=\"no\">#</th><th>Identified Date</th><th>Description</th><th>Interim/Final Description</th>")
          .append("<th>Assigned to</th><th>Status and Resolved Date</th></tr>")
-         .append("<tr>").append("<td>&nbsp;</td>".repeat(5)).append("</tr></table>");
+         .append("<tr>").append("<td>&nbsp;</td>".repeat(6)).append("</tr></table>");
     }
 
     /** 긴 서술과 표는 Response 칸에 넣지 않고 질문 아래에 전체 폭으로 깖 */

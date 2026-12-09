@@ -2,6 +2,7 @@ package com.ctms.domain.report.entity;
 
 import com.ctms.common.BaseCreateOnlyEntity;
 import com.ctms.domain.site.entity.SiteActionItem;
+import com.ctms.domain.template.entity.TemplateQuestion;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -45,16 +46,22 @@ public class ReportActionItem extends BaseCreateOnlyEntity {
     @JoinColumn(name = "source_item_id")
     private SiteActionItem sourceItem;
 
+    /** 질문의 Action item 체크로 만든 것. 직접 추가·트래커에서 가져온 항목은 null */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "question_id")
+    private TemplateQuestion question;
+
     @Column(name = "order_index", nullable = false)
     private int orderIndex;
 
     public static ReportActionItem of(Report report, LocalDate identifiedDate, String description,
                                       String interimDescription, String assignedTo,
                                       String status, LocalDate resolvedDate, int orderIndex,
-                                      SiteActionItem sourceItem) {
+                                      SiteActionItem sourceItem, TemplateQuestion question) {
         ReportActionItem item = new ReportActionItem();
         item.report = report;
         item.sourceItem = sourceItem;
+        item.question = question;
         item.identifiedDate = identifiedDate;
         item.description = description;
         item.interimDescription = interimDescription;
